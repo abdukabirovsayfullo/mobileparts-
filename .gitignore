@@ -8,3 +8,6 @@ data/*.json
 data/*.tmp
 .env*
 !.env.example
+
+# vite-plugin-pwa dev build
+dev-dist/

@@ -38,6 +38,9 @@ export class ErrorBoundary extends React.Component<Props, State> {
     if (confirm("Keshni tozalab, dasturni birlamchi holatda qayta tiklashni xohlaysizmi?")) {
       try {
         sessionStorage.clear();
+        // Harakatlar tarixi keshi eng katta va serverda to'liq saqlanadi —
+        // brauzer xotirasi to'lganda (QuotaExceededError) shu joy bo'shaydi.
+        try { localStorage.removeItem('pb_beeline_movements_v2'); } catch { /* ignore */ }
         window.location.reload();
       } catch (e) {
         console.error(e);

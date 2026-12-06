@@ -125,6 +125,25 @@ const mergeOnlineOrders = (localOrders: OnlineOrder[], serverOrders: OnlineOrder
   );
 };
 
+// Brauzer xotirasi (~5 MB) to'lsa setItem xato otadi va butun dastur yiqiladi.
+// Server — asosiy manba, bu yerdagi nusxa faqat kesh: sig'masa eng katta
+// keshni (harakatlar tarixi) bo'shatib qayta urinamiz, bo'lmasa shu kalitni tashlaymiz.
+const saveLocal = (key: string, value: unknown) => {
+  const json = JSON.stringify(value);
+  try {
+    localStorage.setItem(key, json);
+    return;
+  } catch { /* sig'madi */ }
+  try {
+    if (key !== STORAGE_KEYS.MOVEMENTS) localStorage.removeItem(STORAGE_KEYS.MOVEMENTS);
+    localStorage.removeItem(key);
+    localStorage.setItem(key, json);
+  } catch {
+    try { localStorage.removeItem(key); } catch { /* ignore */ }
+    console.warn(`localStorage to'ldi: ${key} keshga yozilmadi (ma'lumot serverda saqlanadi)`);
+  }
+};
+
 const isLocalDevice = ['127.0.0.1', 'localhost'].includes(window.location.hostname) && window.location.port === '3318';
 const canReachPos = () => isLocalDevice || navigator.onLine;
 
@@ -265,7 +284,7 @@ export default function App() {
 
   // Save online orders to localStorage
   useEffect(() => {
-    localStorage.setItem('pb_beeline_online_orders_v1', JSON.stringify(onlineOrders));
+    saveLocal('pb_beeline_online_orders_v1', onlineOrders);
   }, [onlineOrders]);
 
   // Load state from localStorage or initial data
@@ -350,36 +369,36 @@ export default function App() {
   // Sync with LocalStorage
   useEffect(() => {
     if (authUser?.role !== 'owner') return;
-    localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+    saveLocal(STORAGE_KEYS.PRODUCTS, products);
   }, [products, authUser?.role]);
 
   useEffect(() => {
     if (authUser?.role !== 'owner') return;
-    localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories));
+    saveLocal(STORAGE_KEYS.CATEGORIES, categories);
   }, [categories, authUser?.role]);
 
   useEffect(() => {
     if (authUser?.role !== 'owner') return;
-    localStorage.setItem(STORAGE_KEYS.MOVEMENTS, JSON.stringify(movements));
+    saveLocal(STORAGE_KEYS.MOVEMENTS, movements);
   }, [movements, authUser?.role]);
 
   useEffect(() => {
     if (authUser?.role !== 'owner') return;
-    localStorage.setItem(STORAGE_KEYS.DEBTS, JSON.stringify(debts));
+    saveLocal(STORAGE_KEYS.DEBTS, debts);
   }, [debts, authUser?.role]);
 
   useEffect(() => {
     if (authUser?.role !== 'owner') return;
-    localStorage.setItem(STORAGE_KEYS.SUPPLIER_DEBTS, JSON.stringify(supplierDebts));
+    saveLocal(STORAGE_KEYS.SUPPLIER_DEBTS, supplierDebts);
   }, [supplierDebts, authUser?.role]);
 
   useEffect(() => {
     if (authUser?.role !== 'owner') return;
-    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(customers));
+    saveLocal(STORAGE_KEYS.CUSTOMERS, customers);
   }, [customers, authUser?.role]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.STORE_INFO, JSON.stringify(storeInfo));
+    saveLocal(STORAGE_KEYS.STORE_INFO, storeInfo);
   }, [storeInfo]);
 
   // Ishchi kirganda shu qurilmada oldin saqlangan (rahbarga tegishli) ma'lumotlar o'chiriladi va ekranda qoldirilmaydi.
@@ -2012,12 +2031,12 @@ export default function App() {
             autoPrintEnabled={autoPrintOnlineOrders}
             onToggleAutoPrint={(enabled) => {
               setAutoPrintOnlineOrders(enabled);
-              localStorage.setItem('pb_beeline_autoprint', String(enabled));
+              try { localStorage.setItem('pb_beeline_autoprint', String(enabled)); } catch { /* ignore */ }
             }}
             audioAlertEnabled={audioAlertOnlineOrders}
             onToggleAudioAlert={(enabled) => {
               setAudioAlertOnlineOrders(enabled);
-              localStorage.setItem('pb_beeline_audioalert', String(enabled));
+              try { localStorage.setItem('pb_beeline_audioalert', String(enabled)); } catch { /* ignore */ }
             }}
             onPrintOrderReceipt={handlePrintOrderReceipt}
             onUpdateOrderStatus={handleUpdateOrderStatus}
