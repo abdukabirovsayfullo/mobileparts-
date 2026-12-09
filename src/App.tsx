@@ -47,6 +47,23 @@ import { OnlineOrder, OnlineOrderStatus } from './types';
 import { playCashRegisterChime } from './utils/audioAlert';
 import { customerDebtTotal, saleAccounting, movementPaymentSummary, clampDebtPayment, applyDebtPayment, planCustomerPayment, sameCustomerDebts } from './utils/saleAccounting';
 
+// Deploydan keyin ochiq qolgan eski sahifa endi serverda yo'q eski bo'lim faylini so'raydi va
+// bo'lim ochilmay qoladi. Shunda sahifa bir marta o'zi yangilanib, yangi versiyani oladi.
+const CHUNK_RELOAD_KEY = 'mp_chunk_reload_at';
+const reloadOnStaleChunk = <T,>(load: () => Promise<T>) => () => load().then((mod) => {
+  try { sessionStorage.removeItem(CHUNK_RELOAD_KEY); } catch { /* ignore */ }
+  return mod;
+}, (err) => {
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY)) || 0; } catch { /* ignore */ }
+  if (Date.now() - last > 30_000) {
+    try { sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now())); } catch { /* ignore */ }
+    window.location.reload();
+    return new Promise<T>(() => undefined);
+  }
+  throw err;
+});
+
 // Kamdan-kam ochiladigan og'ir bo'limlar faqat kerak bo'lganda yuklanadi.
 const lazyLoaders = {
   ExcelImportModal: () => import('./components/ExcelImportModal'),
@@ -64,20 +81,20 @@ const lazyLoaders = {
   MovementJournalView: () => import('./components/MovementJournalView'),
   PromoCatalogModal: () => import('./components/PromoCatalogModal'),
 };
-const ExcelImportModal = lazy(() => lazyLoaders.ExcelImportModal().then((m) => ({ default: m.ExcelImportModal })));
-const PdfReportModal = lazy(() => lazyLoaders.PdfReportModal().then((m) => ({ default: m.PdfReportModal })));
-const PhotoKirimModal = lazy(() => lazyLoaders.PhotoKirimModal().then((m) => ({ default: m.PhotoKirimModal })));
-const ApiIntegrationModal = lazy(() => lazyLoaders.ApiIntegrationModal().then((m) => ({ default: m.ApiIntegrationModal })));
-const AiAnalystView = lazy(() => lazyLoaders.AiAnalystView().then((m) => ({ default: m.AiAnalystView })));
-const TelegramMiniAppView = lazy(() => lazyLoaders.TelegramMiniAppView().then((m) => ({ default: m.TelegramMiniAppView })));
-const TelegramOrdersManagementView = lazy(() => lazyLoaders.TelegramOrdersManagementView().then((m) => ({ default: m.TelegramOrdersManagementView })));
-const WorkerManagement = lazy(() => lazyLoaders.WorkerManagement().then((m) => ({ default: m.WorkerManagement })));
-const ReportsDashboard = lazy(() => lazyLoaders.ReportsDashboard().then((m) => ({ default: m.ReportsDashboard })));
-const TechnicianServiceView = lazy(() => lazyLoaders.TechnicianServiceView().then((m) => ({ default: m.TechnicianServiceView })));
-const SupplierDebtsView = lazy(() => lazyLoaders.SupplierDebtsView().then((m) => ({ default: m.SupplierDebtsView })));
-const HisobchiPanelView = lazy(() => lazyLoaders.HisobchiPanelView().then((m) => ({ default: m.HisobchiPanelView })));
-const MovementJournalView = lazy(() => lazyLoaders.MovementJournalView().then((m) => ({ default: m.MovementJournalView })));
-const PromoCatalogModal = lazy(() => lazyLoaders.PromoCatalogModal().then((m) => ({ default: m.PromoCatalogModal })));
+const ExcelImportModal = lazy(() => reloadOnStaleChunk(lazyLoaders.ExcelImportModal)().then((m) => ({ default: m.ExcelImportModal })));
+const PdfReportModal = lazy(() => reloadOnStaleChunk(lazyLoaders.PdfReportModal)().then((m) => ({ default: m.PdfReportModal })));
+const PhotoKirimModal = lazy(() => reloadOnStaleChunk(lazyLoaders.PhotoKirimModal)().then((m) => ({ default: m.PhotoKirimModal })));
+const ApiIntegrationModal = lazy(() => reloadOnStaleChunk(lazyLoaders.ApiIntegrationModal)().then((m) => ({ default: m.ApiIntegrationModal })));
+const AiAnalystView = lazy(() => reloadOnStaleChunk(lazyLoaders.AiAnalystView)().then((m) => ({ default: m.AiAnalystView })));
+const TelegramMiniAppView = lazy(() => reloadOnStaleChunk(lazyLoaders.TelegramMiniAppView)().then((m) => ({ default: m.TelegramMiniAppView })));
+const TelegramOrdersManagementView = lazy(() => reloadOnStaleChunk(lazyLoaders.TelegramOrdersManagementView)().then((m) => ({ default: m.TelegramOrdersManagementView })));
+const WorkerManagement = lazy(() => reloadOnStaleChunk(lazyLoaders.WorkerManagement)().then((m) => ({ default: m.WorkerManagement })));
+const ReportsDashboard = lazy(() => reloadOnStaleChunk(lazyLoaders.ReportsDashboard)().then((m) => ({ default: m.ReportsDashboard })));
+const TechnicianServiceView = lazy(() => reloadOnStaleChunk(lazyLoaders.TechnicianServiceView)().then((m) => ({ default: m.TechnicianServiceView })));
+const SupplierDebtsView = lazy(() => reloadOnStaleChunk(lazyLoaders.SupplierDebtsView)().then((m) => ({ default: m.SupplierDebtsView })));
+const HisobchiPanelView = lazy(() => reloadOnStaleChunk(lazyLoaders.HisobchiPanelView)().then((m) => ({ default: m.HisobchiPanelView })));
+const MovementJournalView = lazy(() => reloadOnStaleChunk(lazyLoaders.MovementJournalView)().then((m) => ({ default: m.MovementJournalView })));
+const PromoCatalogModal = lazy(() => reloadOnStaleChunk(lazyLoaders.PromoCatalogModal)().then((m) => ({ default: m.PromoCatalogModal })));
 /** Kirgandan keyin bo'sh vaqtda qolgan bo'limlarni oldindan yuklab qo'yadi (keyin darhol ochiladi). */
 const prefetchLazyViews = () => {
   Object.values(lazyLoaders).forEach((load, i) => setTimeout(() => { void load().catch(() => undefined); }, i * 150));
@@ -414,7 +431,10 @@ export default function App() {
   }, [authUser?.id, authUser?.role]);
 
   // Serverdan eng so'nggi ma'lumotlarni tortib olish (Pull latest live data from server)
-  syncCurrentRef.current = browserSnapshot({ products, movements, debts, supplierDebts, categories, storeInfo });
+  // Har renderda butun holatni (minglab harakatlar) nusxalash telefonni qotirardi.
+  // React holati o'zgarmas (immutable), shuning uchun havolalarning o'zi yetarli;
+  // nusxa faqat birlashtirish yoki yuborish paytida olinadi.
+  syncCurrentRef.current = { products, movements, debts, supplierDebts, categories, storeInfo };
   const fetchLatestStateFromServer = async (signal?: AbortSignal, resolveConflict = false) => {
     if (!authUser || !canReachPos() || activeSessionRef.current !== authUser) return;
     if (pushInFlightRef.current && !resolveConflict) return;
@@ -452,7 +472,7 @@ export default function App() {
           applyingServerStateRef.current = true;
           const remote = browserSnapshot(data.state);
           const dirty = authUser.role === 'owner' && syncBaseRef.current && JSON.stringify(syncCurrentRef.current) !== JSON.stringify(syncBaseRef.current);
-          const s = dirty ? mergeBrowserSnapshot(syncBaseRef.current, syncCurrentRef.current, remote) : data.state;
+          const s = dirty ? mergeBrowserSnapshot(syncBaseRef.current, browserSnapshot(syncCurrentRef.current), remote) : data.state;
           syncBaseRef.current = remote;
           syncCurrentRef.current = browserSnapshot(s);
           serverRevisionRef.current = data.serverTimestamp || s.lastUpdated || null;

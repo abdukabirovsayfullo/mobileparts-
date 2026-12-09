@@ -366,6 +366,11 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath, { dotfiles: "ignore", index: ["index.html"] }));
+    // Yo'q fayl (masalan, eski versiyaning bo'lim fayli) uchun index.html emas, 404 qaytariladi:
+    // aks holda brauzer HTMLni JavaScript deb yuklashga urinib, bo'lim ochilmay qoladi.
+    app.use("/assets", (_req, res) => {
+      res.status(404).end();
+    });
     app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
