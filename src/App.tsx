@@ -414,7 +414,10 @@ export default function App() {
   }, [authUser?.id, authUser?.role]);
 
   // Serverdan eng so'nggi ma'lumotlarni tortib olish (Pull latest live data from server)
-  syncCurrentRef.current = browserSnapshot({ products, movements, debts, supplierDebts, categories, storeInfo });
+  // Har renderda butun holatni (minglab harakatlar) nusxalash telefonni qotirardi.
+  // React holati o'zgarmas (immutable), shuning uchun havolalarning o'zi yetarli;
+  // nusxa faqat birlashtirish yoki yuborish paytida olinadi.
+  syncCurrentRef.current = { products, movements, debts, supplierDebts, categories, storeInfo };
   const fetchLatestStateFromServer = async (signal?: AbortSignal, resolveConflict = false) => {
     if (!authUser || !canReachPos() || activeSessionRef.current !== authUser) return;
     if (pushInFlightRef.current && !resolveConflict) return;
@@ -452,7 +455,7 @@ export default function App() {
           applyingServerStateRef.current = true;
           const remote = browserSnapshot(data.state);
           const dirty = authUser.role === 'owner' && syncBaseRef.current && JSON.stringify(syncCurrentRef.current) !== JSON.stringify(syncBaseRef.current);
-          const s = dirty ? mergeBrowserSnapshot(syncBaseRef.current, syncCurrentRef.current, remote) : data.state;
+          const s = dirty ? mergeBrowserSnapshot(syncBaseRef.current, browserSnapshot(syncCurrentRef.current), remote) : data.state;
           syncBaseRef.current = remote;
           syncCurrentRef.current = browserSnapshot(s);
           serverRevisionRef.current = data.serverTimestamp || s.lastUpdated || null;
