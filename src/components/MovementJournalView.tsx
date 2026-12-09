@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { StockMovement } from '../types';
 import { formatMoney, formatDate, downloadCSV } from '../utils/formatters';
 import { currencyOf, sumByCurrency } from '../utils/money';
@@ -71,6 +71,35 @@ export const MovementJournalView: React.FC<MovementJournalViewProps> = ({
       return true;
     });
   }, [movements, typeFilter, dateFilter, searchQuery]);
+
+  // Minglab yozuvni birdaniga chizish telefonni qotirardi: qismlab ko'rsatamiz
+  // va faqat ekranga mos bitta ko'rinishni (kartalar yoki jadval) chizamiz.
+  const PAGE_SIZE = 100;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [typeFilter, dateFilter, searchQuery]);
+  const shownMovements = useMemo(() => filteredMovements.slice(0, visibleCount), [filteredMovements, visibleCount]);
+  const hiddenCount = filteredMovements.length - shownMovements.length;
+  const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const update = () => setIsDesktop(mq.matches);
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+  const showMoreButton = hiddenCount > 0 ? (
+    <div className="flex flex-col items-center gap-1 py-4">
+      <button
+        type="button"
+        onClick={() => setVisibleCount((c) => c + PAGE_SIZE * 2)}
+        className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl cursor-pointer"
+      >
+        Yana ko'rsatish
+      </button>
+      <span className="text-[11px] text-stone-400">
+        {shownMovements.length} / {filteredMovements.length} ta yozuv ko'rsatilmoqda
+      </span>
+    </div>
+  ) : null;
 
   // Totals for filtered records
   const totalKirimCount = filteredMovements.filter((m) => m.type === 'kirim').reduce((s, m) => s + m.quantity, 0);
@@ -287,13 +316,14 @@ export const MovementJournalView: React.FC<MovementJournalViewProps> = ({
       </div>
 
       {/* MOBILE CARDS VIEW (md:hidden) */}
+      {!isDesktop && (<>
       <div className="md:hidden space-y-3">
         {filteredMovements.length === 0 ? (
           <div className="bg-white rounded-2xl border border-stone-200 p-8 text-center text-stone-400 text-xs">
             Harakatlar topilmadi
           </div>
         ) : (
-          filteredMovements.map((m) => {
+          shownMovements.map((m) => {
             const isKirim = m.type === 'kirim';
             const isVazvrat = m.type === 'vazvrat';
 
@@ -401,8 +431,11 @@ export const MovementJournalView: React.FC<MovementJournalViewProps> = ({
           })
         )}
       </div>
+      {showMoreButton}
+      </>)}
 
       {/* DESKTOP MOVEMENTS TABLE (hidden md:block) */}
+      {isDesktop && (
       <div className="hidden md:block bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-stone-700">
@@ -441,7 +474,7 @@ export const MovementJournalView: React.FC<MovementJournalViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredMovements.map((m) => {
+                shownMovements.map((m) => {
                   const isKirim = m.type === 'kirim';
                   const isVazvrat = m.type === 'vazvrat';
 
@@ -578,7 +611,9 @@ export const MovementJournalView: React.FC<MovementJournalViewProps> = ({
             </tbody>
           </table>
         </div>
+        {showMoreButton}
       </div>
+      )}
     </div>
   );
 };
