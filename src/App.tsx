@@ -1303,16 +1303,21 @@ export default function App() {
   };
 
   // Update product in warehouse
-  // Tahrirlash oynasi ochiq turganda boshqa qurilmada savdo bo'lishi mumkin.
-  // Shuning uchun qoldiq oynadagi eski raqam bilan almashtirilmaydi: faqat
-  // foydalanuvchi o'zi kiritgan farq (yangi - oyna ochilgandagi) qo'shiladi.
-  const handleUpdateProduct = (updated: Product, stockWhenOpened?: number) => {
+  // Tahrirlash oynasi ochiq turganda boshqa qurilmada savdo yoki kirim bo'lishi
+  // mumkin. Oynadagi eski nusxa yangi ma'lumot ustiga yozilmasligi uchun faqat
+  // foydalanuvchi o'zgartirgan maydonlar olinadi; qoldiqqa esa faqat farq
+  // (yangi - oyna ochilgandagi) qo'shiladi.
+  const handleUpdateProduct = (updated: Product, opened?: Product) => {
     setProducts((prev) => prev.map((p) => {
       if (p.id !== updated.id) return p;
-      const stock = typeof stockWhenOpened === 'number'
-        ? Math.max(0, p.stock + (updated.stock - stockWhenOpened))
-        : updated.stock;
-      return { ...updated, stock };
+      if (!opened) return updated;
+      const next: Product = { ...p };
+      for (const key of Object.keys(updated) as (keyof Product)[]) {
+        if (key === 'stock') continue;
+        if (JSON.stringify(updated[key]) !== JSON.stringify(opened[key])) (next as any)[key] = updated[key];
+      }
+      next.stock = Math.max(0, p.stock + (updated.stock - opened.stock));
+      return next;
     }));
   };
 

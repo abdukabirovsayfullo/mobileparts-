@@ -32,7 +32,7 @@ interface StockBalanceViewProps {
   isAdminUnlocked?: boolean;
   onRequireUnlock?: () => void;
   onAddProduct: (product: Product) => void;
-  onUpdateProduct: (product: Product, stockWhenOpened?: number) => void;
+  onUpdateProduct: (product: Product, opened?: Product) => void;
   onDeleteProduct: (productId: string) => void;
   onQuickKirimForProduct: (product: Product) => void;
   onClearZeroStockProducts?: () => void;
@@ -265,7 +265,7 @@ export const StockBalanceView: React.FC<StockBalanceViewProps> = ({
         sellingPrice: Number(formData.sellingPrice),
         stock: Number(formData.stock),
         minStockAlert: Number(formData.minStockAlert || 5)
-      }, editingProduct.stock);
+      }, editingProduct);
     }
 
     setModalMode(null);
