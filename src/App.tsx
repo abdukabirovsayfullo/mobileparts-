@@ -1303,8 +1303,17 @@ export default function App() {
   };
 
   // Update product in warehouse
-  const handleUpdateProduct = (updated: Product) => {
-    setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  // Tahrirlash oynasi ochiq turganda boshqa qurilmada savdo bo'lishi mumkin.
+  // Shuning uchun qoldiq oynadagi eski raqam bilan almashtirilmaydi: faqat
+  // foydalanuvchi o'zi kiritgan farq (yangi - oyna ochilgandagi) qo'shiladi.
+  const handleUpdateProduct = (updated: Product, stockWhenOpened?: number) => {
+    setProducts((prev) => prev.map((p) => {
+      if (p.id !== updated.id) return p;
+      const stock = typeof stockWhenOpened === 'number'
+        ? Math.max(0, p.stock + (updated.stock - stockWhenOpened))
+        : updated.stock;
+      return { ...updated, stock };
+    }));
   };
 
   // Delete product
@@ -1342,6 +1351,7 @@ export default function App() {
       product: Product;
       isNew: boolean;
       addedStock: number;
+      baseStock?: number;
     }[],
     createKirimRecord: boolean,
     supplierName: string,
@@ -1375,7 +1385,10 @@ export default function App() {
 
           const idx = updated.findIndex((p) => p.id === cleanProduct.id);
           if (idx !== -1) {
-            updated[idx] = cleanProduct;
+            // Fayl tanlangandan keyin sotilgan tovarlar qoldig'i qayta tiklanmasligi
+            // uchun mavjud tovarga faqat import qilinayotgan farq qo'shiladi.
+            const baseStock = typeof item.baseStock === 'number' ? item.baseStock : updated[idx].stock;
+            updated[idx] = { ...cleanProduct, stock: Math.max(0, updated[idx].stock + (cleanProduct.stock - baseStock)) };
           } else {
             updated.unshift(cleanProduct);
           }
