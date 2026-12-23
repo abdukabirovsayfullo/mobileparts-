@@ -13,9 +13,15 @@ test('both prices are limited to accessories, including cables and chargers', ()
 
 test('legacy products without a positive wholesale price retain their regular price', () => {
   for (const wholesalePrice of [undefined, 0, -1, NaN]) {
-    assert.equal(miniAppPrice({ wholesalePrice, sellingPrice: 9500 }), 9500);
+    assert.equal(miniAppPrice({ wholesalePrice, sellingPrice: 9500, category: 'Kabellar' }), 9500);
   }
-  assert.equal(miniAppPrice({ wholesalePrice: 3200, sellingPrice: 10000 }), 3200);
+  assert.equal(miniAppPrice({ wholesalePrice: 3200, sellingPrice: 10000, category: 'Kabellar' }), 3200);
+});
+
+test('non-accessories always show the retail price in the mini app', () => {
+  for (const category of ['EKRAN', 'ORGINAL EKRAN', 'BATAREYA', 'KRISHKA', 'OCA', '']) {
+    assert.equal(miniAppPrice({ wholesalePrice: 70000, sellingPrice: 100000, category }), 100000);
+  }
 });
 
 test('public catalog and order totals use server wholesale prices despite a forged client price', async () => {
@@ -42,7 +48,8 @@ test('public catalog and order totals use server wholesale prices despite a forg
     assert.equal(shown.retailPrice, 10000);
     assert.equal('purchasePrice' in shown, false);
     const shownScreen = catalog.products.find((p: { id: string }) => p.id === screen.id);
-    assert.equal(shownScreen.price, 70000);
+    assert.equal(shownScreen.price, 100000);
+    assert.equal(shownScreen.wholesalePrice, 100000);
     assert.equal('retailPrice' in shownScreen, false);
     const response = await fetch(base + '/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [{ productId: product.id, quantity: 2, unitPrice: 1 }], customerName: 'Test', customerPhone: '+998901234567', paymentMethod: 'naqd', deliveryType: 'yetkazib_berish' }) });
     assert.equal(response.status, 201);

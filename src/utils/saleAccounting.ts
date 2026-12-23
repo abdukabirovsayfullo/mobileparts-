@@ -58,6 +58,65 @@ export function customerDebtTotal(debts: DebtRecord[], name: string, phone?: str
     .reduce((sum, d) => sum + Math.max(0, d.remainingAmount), 0), currency);
 }
 
+/** Mijozning ishlatilmagan haqqi (qarzidan ortiq bergan puli): avans yozuvlari − nasiyalarga hisoblangan avans to'lovlari. */
+export function customerCreditBalance(debts: DebtRecord[], name: string, phone?: string, currency: Currency = 'UZS'): number {
+  const key = cleanName(name);
+  if (!key || key === cleanName("Do'kon mijozi")) return 0;
+  const own = sameCustomerDebts(debts, name, phone).filter(d => currencyOf(d) === currency && !d.cancelledAt);
+  const credit = own.filter(d => d.kind === 'avans').reduce((s, d) => s + Math.max(0, d.totalDebt), 0);
+  const used = own.filter(d => d.kind !== 'avans')
+    .flatMap(d => d.paymentHistory || []).filter(p => p.method === 'avans').reduce((s, p) => s + p.amount, 0);
+  return Math.max(0, roundMoney(credit - used, currency));
+}
+
+/** Qarzdan ortiq to'lov: mijoz haqqi sifatida saqlanadigan avans yozuvi (pul kassaga shu yozuv orqali kiradi). */
+export function makeCustomerCredit(input: {
+  id: string; customerName: string; customerPhone?: string; currency: Currency; amount: number;
+  method: 'naqd' | 'click_payme'; nowIso: string; actor?: { id?: string; name?: string };
+}): DebtRecord {
+  const amount = roundMoney(input.amount, input.currency);
+  return {
+    id: input.id,
+    kind: 'avans',
+    // 'manual-' — sotuvga bog'lanmagan: smena kassasi bu pulni to'lov sifatida hisoblaydi.
+    movementId: `manual-avans-${input.id}`,
+    ...(input.currency === 'USD' ? { currency: 'USD' as const } : {}),
+    customerName: input.customerName.trim(),
+    customerPhone: input.customerPhone || '',
+    totalDebt: amount,
+    paidAmount: amount,
+    remainingAmount: 0,
+    dueDate: '',
+    createdAt: input.nowIso,
+    status: 'yopildi',
+    notes: "Ortiqcha to'lov — mijoz haqqi, keyingi nasiyadan ayriladi",
+    createdByName: input.actor?.name,
+    paymentHistory: [{ date: input.nowIso, amount, method: input.method, employeeId: input.actor?.id, employeeName: input.actor?.name }]
+  };
+}
+
+/** Yangi nasiyaga mijozning haqqini hisoblaydi: haqqi 100 000, nasiya 120 000 → qoldiq 20 000. */
+export function applyCustomerCredit(debts: DebtRecord[], debt: DebtRecord, nowIso: string): DebtRecord {
+  if (debt.kind === 'avans' || debt.cancelledAt || debt.status === 'yopildi' || debt.remainingAmount <= 0) return debt;
+  const c = currencyOf(debt);
+  const use = roundMoney(Math.min(customerCreditBalance(debts.filter(d => d.id !== debt.id), debt.customerName, debt.customerPhone, c), debt.remainingAmount), c);
+  if (use <= 0) return debt;
+  const paid = roundMoney(debt.paidAmount + use, c);
+  const remaining = Math.max(0, roundMoney(debt.totalDebt - paid, c));
+  return {
+    ...debt,
+    paidAmount: paid,
+    remainingAmount: remaining,
+    status: remaining <= 0 ? 'yopildi' : 'qisman_tolandi',
+    paymentHistory: [...(debt.paymentHistory || []), { date: nowIso, amount: use, method: 'avans' }]
+  };
+}
+
+/** Chek uchun mijoz holati: qarzi minus haqqi. Manfiy son — mijozning do'konda haqqi bor (masalan −100 000). */
+export function customerNetBalance(debts: DebtRecord[], name: string, phone?: string, currency: Currency = 'UZS'): number {
+  return roundMoney(customerDebtTotal(debts, name, phone, currency) - customerCreditBalance(debts, name, phone, currency), currency);
+}
+
 export function saleAccounting(amounts: number[], paidNow: number, discount = 0, currency: Currency = 'UZS') {
   const subtotal = amounts.reduce((s, n) => s + n, 0);
   const total = Math.max(0, subtotal - Math.min(subtotal, Math.max(0, discount)));
@@ -257,7 +316,7 @@ export function customerDebtHistory(debts: DebtRecord[], movements: StockMovemen
   const anonymous = cleanName("Do'kon mijozi");
   const own = cleanName(name) === anonymous || !cleanName(name)
     ? []
-    : sameCustomerDebts(debts, name, phone);
+    : sameCustomerDebts(debts, name, phone).filter(d => d.kind !== 'avans');
   const totals = { UZS: { taken: 0, paid: 0, returned: 0, remaining: 0 }, USD: { taken: 0, paid: 0, returned: 0, remaining: 0 } };
 
   const rows: CustomerHistoryDebt[] = own.map(d => {

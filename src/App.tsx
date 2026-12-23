@@ -45,7 +45,7 @@ import { CustomersPanel } from './components/CustomersPanel';
 
 import { OnlineOrder, OnlineOrderStatus } from './types';
 import { playCashRegisterChime } from './utils/audioAlert';
-import { customerDebtTotal, saleAccounting, movementPaymentSummary, clampDebtPayment, applyDebtPayment, planCustomerPayment, sameCustomerDebts } from './utils/saleAccounting';
+import { customerDebtTotal, customerNetBalance, saleAccounting, movementPaymentSummary, clampDebtPayment, applyDebtPayment, applyCustomerCredit, makeCustomerCredit, planCustomerPayment, sameCustomerDebts } from './utils/saleAccounting';
 
 // Deploydan keyin ochiq qolgan eski sahifa endi serverda yo'q eski bo'lim faylini so'raydi va
 // bo'lim ochilmay qoladi. Shunda sahifa bir marta o'zi yangilanib, yangi versiyani oladi.
@@ -1006,7 +1006,7 @@ export default function App() {
     const subtotal = roundMoney(items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0), saleCurrency);
     const accounting = saleAccounting(items.map(item => item.quantity * item.unitPrice), debtDetails?.paidNow ?? (paymentMethod === 'nasiya' ? 0 : subtotal), debtDetails?.discountAmount, saleCurrency);
     const saleTotalRevenue = accounting.total;
-    const previousCustomerDebt = customerDebtTotal(debts, customerName, customerPhone, saleCurrency);
+    const previousCustomerDebt = customerNetBalance(debts, customerName, customerPhone, saleCurrency);
     const batchId = `batch-${Date.now()}`;
     const receiptNum = debtDetails?.receiptNumber || `PB-${nowISO.slice(2, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
 
@@ -1140,7 +1140,8 @@ export default function App() {
           ] : []
         };
 
-        setDebts((prev) => [newDebt, ...prev]);
+        // Mijozning oldingi ortiqcha to'lovi (haqqi) yangi nasiyadan ayriladi.
+        setDebts((prev) => [applyCustomerCredit(prev, newDebt, nowISO), ...prev]);
       }
     }
   };
@@ -1488,12 +1489,17 @@ export default function App() {
     if (plan.applied <= 0) return false;
     const nowIso = new Date().toISOString();
     const actor = authUser ? { id: authUser.id, name: authUser.name } : undefined;
+    const creditId = `debt-${Date.now()}-avans`;
     // Reja eng so'nggi holatdan tuziladi: aralash to'lovda naqd va Click qismlari ketma-ket yoziladi,
     // ikkinchisi birinchisi yopgan nasiyalarni qayta tanlab qolmasligi kerak.
     setDebts((prev) => {
       const fresh = planCustomerPayment(prev, customer.name, customer.phone, customer.currency, amount);
       const parts = new Map(fresh.allocations.map((a) => [a.debtId, a.amount]));
-      return prev.map((d) => (parts.has(d.id) ? applyDebtPayment(d, parts.get(d.id)!, method, nowIso, actor).debt : d));
+      const paid = prev.map((d) => (parts.has(d.id) ? applyDebtPayment(d, parts.get(d.id)!, method, nowIso, actor).debt : d));
+      if (fresh.leftover <= 0 || !fresh.allocations.length || paid.some((d) => d.id === creditId)) return paid;
+      // Qarzdan ortiq berilgan pul mijoz haqqi bo'lib qoladi va keyingi nasiyasidan ayriladi.
+      const ref = prev.find((d) => d.id === fresh.allocations[0].debtId)!;
+      return [makeCustomerCredit({ id: creditId, customerName: ref.customerName, customerPhone: ref.customerPhone, currency: customer.currency, amount: fresh.leftover, method, nowIso, actor }), ...paid];
     });
     return true;
   };
@@ -1513,7 +1519,7 @@ export default function App() {
       }, 'Nasiya serverga saqlanmadi.');
       return;
     }
-    setDebts((prev) => [newDebt, ...prev]);
+    setDebts((prev) => [applyCustomerCredit(prev, newDebt, newDebt.createdAt), ...prev]);
     // Yangi mijoz keyingi safar "doimiy mijozlar" ro'yxatida chiqishi uchun bazaga eslab qolinadi.
     if (newDebt.customerPhone.replace(/\D/g, '').length >= 9) {
       void fetch('/api/v1/customers', {

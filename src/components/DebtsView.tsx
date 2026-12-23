@@ -9,7 +9,7 @@ import { downloadDebtStatementPdf, printDebtStatement } from '../utils/debtState
 import { DebtStatementParams, toLocalDay } from '../utils/debtStatementReceipt';
 import { STORE_INFO } from '../data/initialData';
 import { normalizeSearchText } from '../utils/customerSearch';
-import { activeCustomerDebtReport, customerDebtTotal, debtOverdueDays, groupDebtsByCustomer, restoreDebt } from '../utils/saleAccounting';
+import { activeCustomerDebtReport, customerCreditBalance, customerDebtTotal, debtOverdueDays, groupDebtsByCustomer, restoreDebt } from '../utils/saleAccounting';
 import { currencyOf, sumByCurrency } from '../utils/money';
 import { formatMoney, formatDate, downloadCSV } from '../utils/formatters';
 import { 
@@ -149,6 +149,18 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
   const overdueByCurrency = sumByCurrency(overdueDebts, (d) => d.remainingAmount);
   const overdueTotal = overdueByCurrency.UZS;
   const customerSummaries = useMemo(() => groupDebtsByCustomer(debts), [debts]);
+  // Qarzidan ortiq to'lagan mijozlar: haqqi keyingi nasiyasidan avtomatik ayriladi.
+  const customerCredits = useMemo(() => {
+    const seen = new Set<string>();
+    return debts.filter((d) => d.kind === 'avans' && !d.cancelledAt).flatMap((d) => {
+      const currency = currencyOf(d);
+      const balance = customerCreditBalance(debts, d.customerName, d.customerPhone, currency);
+      const key = `${d.customerName.trim().toLowerCase()}|${d.customerPhone.replace(/\D/g, '').slice(-9)}|${currency}`;
+      if (balance <= 0 || seen.has(key)) return [];
+      seen.add(key);
+      return [{ key, name: d.customerName, phone: d.customerPhone, currency, balance }];
+    });
+  }, [debts]);
   // Bekor qilingan nasiyalar: mijozning hamma nasiyasi bekor bo'lsa u ro'yxatdan yo'qoladi,
   // shuning uchun ular shu yerda alohida ko'rinadi va qayta tiklanadi.
   const cancelledDebts = useMemo(() => debts.filter((d) => d.cancelledAt).sort((a, b) => (b.cancelledAt || '').localeCompare(a.cancelledAt || '')), [debts]);
@@ -351,17 +363,32 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
         </div>
       </div>
 
+      {customerCredits.length > 0 && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm">
+          <div className="font-black text-emerald-800">Haqqi bor mijozlar (qarzidan ortiq to'lagan)</div>
+          <div className="text-xs text-emerald-700 mb-2">Bu summa mijozning keyingi nasiyasidan avtomatik ayriladi.</div>
+          <div className="flex flex-wrap gap-2">
+            {customerCredits.map((c) => (
+              <span key={c.key} className="bg-white border border-emerald-200 rounded-xl px-3 py-1.5 font-bold text-stone-800">
+                {c.name}{c.phone && c.phone.replace(/\D/g, '').length > 3 ? ` · ${c.phone}` : ''}: <span className="text-emerald-700">{formatMoney(c.balance, c.currency)}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Action Bar */}
       <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Search */}
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
+        <div className="relative flex-1 md:max-w-xl">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-400" />
           <input
-            type="text"
-            placeholder="Mijoz ismi, telefoni..."
+            type="search"
+            aria-label="Nasiyadagi mijozni qidirish"
+            placeholder="Mijoz ismi yoki telefoni..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+            className="w-full pl-11 pr-3 py-3 bg-stone-50 border-2 border-stone-200 rounded-xl text-base font-semibold text-stone-900 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-200"
           />
         </div>
 
@@ -419,7 +446,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'muddat' | 'summa' | 'yangi')}
-            className="px-2.5 py-1.5 bg-stone-100 text-stone-800 text-xs font-bold rounded-xl cursor-pointer focus:outline-none"
+            className="px-3 py-3 bg-stone-100 text-stone-800 text-sm font-bold rounded-xl cursor-pointer focus:outline-none"
             aria-label="Saralash"
           >
             <option value="muddat">Muddat bo'yicha</option>

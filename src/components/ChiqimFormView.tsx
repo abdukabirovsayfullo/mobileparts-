@@ -8,7 +8,7 @@ import { Product, StockMovement, PaymentMethod, DebtRecord, SaleReceiptData, Cus
 import { currencyOf, roundMoney, sumByCurrency } from '../utils/money';
 import { formatMoney, formatDate } from '../utils/formatters';
 import { PrintReceiptModal } from './PrintReceiptModal';
-import { customerDebtTotal, sameCustomerDebts } from '../utils/saleAccounting';
+import { customerNetBalance, sameCustomerDebts } from '../utils/saleAccounting';
 import { exactProductCodeMatch, searchProducts } from '../utils/productSearch';
 import { buildCustomerOptions, CustomerOption, normalizeSearchText, RemoteDebtHit, searchCustomerOptions } from '../utils/customerSearch';
 import { 
@@ -225,7 +225,8 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
     
     // Eski qarzlar: telefonsiz yozilgan nasiyalar ham shu mijozga bog'lanadi.
     const activeDebts = sameCustomerDebts(debts, customerName, customerPhone).filter((d) => d.status !== 'yopildi' && !d.cancelledAt);
-    const totalDebt = customerDebtTotal(debts, customerName, customerPhone, cartCurrency);
+    // Qarzi minus haqqi: manfiy bo'lsa mijozning ortiqcha bergan puli bor.
+    const totalDebt = customerNetBalance(debts, customerName, customerPhone, cartCurrency);
 
     // Find known customer profile
     const customerRecord = customers.find(
@@ -1395,11 +1396,11 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
                 </div>
               </div>
 
-              {(customerDebtInfo.totalDebt > 0 || unpaidRemaining > 0 || changeAmount > 0) && (
+              {(customerDebtInfo.totalDebt !== 0 || unpaidRemaining > 0 || changeAmount > 0) && (
                 <div className="space-y-1 border-t border-stone-200 pt-2 font-bold">
-                  {customerDebtInfo.totalDebt > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span>Avvalgi qarz</span>
+                  {customerDebtInfo.totalDebt !== 0 && (
+                    <div className={`flex justify-between gap-2 ${customerDebtInfo.totalDebt < 0 ? 'text-emerald-700' : ''}`}>
+                      <span>{customerDebtInfo.totalDebt < 0 ? 'Mijoz haqqi (oldin ortiqcha bergan)' : 'Avvalgi qarz'}</span>
                       <span>{formatMoney(customerDebtInfo.totalDebt, cartCurrency)}</span>
                     </div>
                   )}
@@ -1409,9 +1410,9 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
                       <span>{formatMoney(unpaidRemaining, cartCurrency)}</span>
                     </div>
                   )}
-                  {customerDebtInfo.totalDebt > 0 && unpaidRemaining > 0 && (
-                    <div className="flex justify-between gap-2 text-red-700">
-                      <span>Jami qarz</span>
+                  {customerDebtInfo.totalDebt !== 0 && unpaidRemaining > 0 && (
+                    <div className={`flex justify-between gap-2 ${customerDebtInfo.totalDebt + unpaidRemaining < 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                      <span>{customerDebtInfo.totalDebt + unpaidRemaining < 0 ? 'Qolgan haqqi' : 'Jami qarz'}</span>
                       <span>{formatMoney(roundMoney(customerDebtInfo.totalDebt + unpaidRemaining, cartCurrency), cartCurrency)}</span>
                     </div>
                   )}

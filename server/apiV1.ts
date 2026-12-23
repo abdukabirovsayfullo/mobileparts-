@@ -930,7 +930,7 @@ apiV1Router.post('/debts/customer-pay', (req: Request, res: Response) => {
     const { name, phone, currency, amount, method, debtId } = req.body || {};
     const result = dataStore.recordCustomerPayment({ name, phone, currency, amount: Number(amount), method, debtId: typeof debtId === 'string' ? debtId : undefined }, user ? { id: user.id, name: user.name } : undefined);
     const remaining = result.debts.length ? customerDebtTotal(dataStore.getState().debts, result.debts[0].customerName, result.debts[0].customerPhone, currencyOf(result.debts[0])) : 0;
-    res.json({ success: true, message: "To'lov qabul qilindi", applied: result.applied, remaining, debtIds: result.debts.map(d => d.id) });
+    res.json({ success: true, message: result.leftover > 0 ? `To'lov qabul qilindi. Ortiqcha ${result.leftover} mijoz haqqi bo'lib qoldi.` : "To'lov qabul qilindi", applied: result.applied, leftover: result.leftover, credit: result.credit, remaining, debtIds: result.debts.map(d => d.id) });
   } catch (err: any) {
     res.status(400).json({ success: false, error: err?.message || "To'lov qabul qilinmadi" });
   }

@@ -178,10 +178,16 @@ export interface DebtRecord {
   paymentHistory?: {
     date: string;
     amount: number;
-    method: 'naqd' | 'click_payme' | 'vazvrat';
+    /** 'avans' — mijozning oldindan bergan ortiqcha puli (haqqi) shu nasiyaga hisoblandi; kassaga yangi pul emas. */
+    method: 'naqd' | 'click_payme' | 'vazvrat' | 'avans';
     employeeId?: string;
     employeeName?: string;
   }[];
+  /**
+   * 'avans' — nasiya emas: mijoz qarzidan ortiq bergan pul (haqqi). totalDebt = paidAmount = summa,
+   * holati doim 'yopildi'. Haqqi keyingi nasiyasiga 'avans' to'lovi sifatida avtomatik hisoblanadi.
+   */
+  kind?: 'avans';
   /** Rahbar tomonidan qilingan tahrir/bekor qilish izlari (o'chirilmaydi). */
   auditLog?: { date: string; by?: string; action: 'tahrir' | 'bekor' | 'tiklash'; details: string }[];
   /** Qo'lda yozilgan nasiyani kim kiritgani. */
