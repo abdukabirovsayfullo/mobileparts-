@@ -10,3 +10,9 @@ Bu yorliq alohida Chrome profilidan foydalanadi. Oddiy Chrome yoki o'rnatilgan P
 Printer yuborilgan ishni qabul qilganini CRM aniqlay olmaydi. Yozuv qayta chop kerak bo'lsa, mavjud chekdagi "Printerga chiqarish"ni bosing; savdoni yana tasdiqlamang.
 PDF tugmasi faylni saqlash uchun qoladi.
 Avtomatik rejimda faqat CRM uchun ushbu oynadan foydalaning: undagi chop etish so'rovlari tasdiqsiz asosiy printerga yuboriladi.
+
+## Internetsiz CRM (Mahalliy CRM) bilan avtomatik chek
+
+"Mobile Parts CRM" yorlig'i (Install-CRM.cmd yaratadi) mahalliy CRMni (`127.0.0.1:3318`) Chrome'da xuddi shu `--kiosk-printing` rejimida, alohida `BeelineCRM-OfflinePrint` profili bilan ochadi. Internet bo'lmasa ham chek XP-80 ga tasdiqsiz chiqadi. Chrome o'rnatilmagan bo'lsa, CRM oddiy brauzerda ochiladi va chek printer oynasi orqali chiqadi.
+
+CRM-AvtoPrint.cmd faqat VPS'dagi CRMni ochadi. Mahalliy CRM o'rnatilgan kompyuterda savdoni "Mobile Parts CRM" yorlig'idan qiling.
