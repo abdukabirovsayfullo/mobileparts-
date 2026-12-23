@@ -224,7 +224,7 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
     const phoneDigits = customerPhone.replace(/\D/g, '').slice(-9);
     
     // Eski qarzlar: telefonsiz yozilgan nasiyalar ham shu mijozga bog'lanadi.
-    const activeDebts = sameCustomerDebts(debts, customerName, customerPhone).filter((d) => d.status !== 'yopildi');
+    const activeDebts = sameCustomerDebts(debts, customerName, customerPhone).filter((d) => d.status !== 'yopildi' && !d.cancelledAt);
     const totalDebt = customerDebtTotal(debts, customerName, customerPhone, cartCurrency);
 
     // Find known customer profile

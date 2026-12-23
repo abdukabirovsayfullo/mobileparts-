@@ -112,6 +112,8 @@ export function mergeDeviceState(base: DeviceSnapshot | undefined, local: Device
           : carry + paymentTotal(merged));
         merged.remainingAmount = Math.max(0, cents(number(merged.totalDebt) - number(merged.paidAmount)));
         merged.status = merged.remainingAmount === 0 ? 'yopildi' : number(merged.paidAmount) > 0 ? 'qisman_tolandi' : 'faol';
+        // Bekor qilingan nasiya to'lovsiz yopilgan: qoldiq jami − to'langan deb qayta hisoblanmasin.
+        if (merged.cancelledAt) { merged.remainingAmount = 0; merged.status = 'yopildi'; }
         if (number(merged.paidAmount) > number(merged.totalDebt)) report(path + '.overpayment', l.paidAmount, r.paidAmount);
       }
       return merged;

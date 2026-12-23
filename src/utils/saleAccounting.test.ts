@@ -240,3 +240,11 @@ test('different customers sharing a stale phone keep separate debt totals and st
   assert.equal(groupDebtsByCustomer([a,b]).length, 2);
   assert.equal(activeCustomerDebtReport([a,b], [], a)?.remaining, 12000);
 });
+
+test('receipt old debt ignores a cancelled debt even if its balance was revived', () => {
+  const debts: any[] = [
+    { id: 'c', customerName: 'UMIDJON 888', customerPhone: '+998 911690001', totalDebt: 250000, paidAmount: 0, remainingAmount: 250000, status: 'faol', cancelledAt: '2026-11-14T10:11:00Z', createdAt: '2026-11-14' },
+    { id: 'o', customerName: 'UMIDJON 888', customerPhone: '+998 911690001', totalDebt: 100000, paidAmount: 0, remainingAmount: 100000, status: 'faol', createdAt: '2026-12-18' },
+  ];
+  assert.equal(customerDebtTotal(debts, 'UMIDJON 888', '+998 911690001'), 100000);
+});

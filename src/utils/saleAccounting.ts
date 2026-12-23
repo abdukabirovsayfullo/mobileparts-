@@ -54,7 +54,7 @@ export function sameCustomerDebts(debts: DebtRecord[], name: string, phone?: str
 export function customerDebtTotal(debts: DebtRecord[], name: string, phone?: string, currency: Currency = 'UZS'): number {
   const key = cleanName(name);
   if (!key || key === cleanName("Do'kon mijozi")) return 0;
-  return roundMoney(sameCustomerDebts(debts, name, phone).filter(d => d.status !== 'yopildi' && currencyOf(d) === currency)
+  return roundMoney(sameCustomerDebts(debts, name, phone).filter(d => d.status !== 'yopildi' && !d.cancelledAt && currencyOf(d) === currency)
     .reduce((sum, d) => sum + Math.max(0, d.remainingAmount), 0), currency);
 }
 
