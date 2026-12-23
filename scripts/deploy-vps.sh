@@ -52,6 +52,9 @@ log "2/6 Build qilinmoqda (bir necha daqiqa)"
 npm install --no-audit --no-fund --loglevel=error </dev/null
 npm run build </dev/null
 [[ -f dist/server.cjs && -f dist/index.html ]] || { echo "XATO: build natijasi to'liq emas"; exit 1; }
+# Internetsiz Windows CRM uchun ZIP (Sozlamalar > "Internetsiz CRM" > "Windows uchun yuklash").
+# Yig'ilmasa ham deploy davom etadi: VPS'dagi CRM bunga bog'liq emas.
+node scripts/build-windows-zip.mjs </dev/null || echo "OGOHLANTIRISH: Windows ZIP yig'ilmadi — internetsiz CRM yuklab olinmaydi, VPS CRM odatdagidek ishlaydi."
 
 log "3/6 Server kutubxonalari tekshirilmoqda"
 MISSING=""

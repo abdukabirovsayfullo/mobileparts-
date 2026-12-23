@@ -15,7 +15,7 @@ const baselineState = path.join(directory, 'device-baseline.json');
 const pendingFile = path.join(directory, 'device-pending.json');
 const commitFile = path.join(directory, 'device-commit.json');
 const journal = path.join(directory, 'device-install.json');
-const remote = 'https://77-81-138-243.sslip.io/api/device-sync';
+const remote = process.env.POS_DEVICE_SYNC_REMOTE || 'https://77-81-138-243.sslip.io/api/device-sync';
 
 type PendingMerge = {
   id: string;
