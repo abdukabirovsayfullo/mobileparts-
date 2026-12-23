@@ -88,7 +88,35 @@ async function open() {
     }
   }
   if (!(await running())) throw new Error('CRM ishga tushmadi. %LOCALAPPDATA%\\MobilePartsCRM\\crm.log faylini tekshiring.');
-  spawn('explorer.exe', [url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  // XP-80 ga tasdiqsiz chek: Chrome alohida profil bilan --kiosk-printing rejimida ochiladi
+  // (CRM-AvtoPrint.cmd bilan bir xil, lekin mahalliy CRM manzili). Chrome yo'q bo'lsa — oddiy brauzer.
+  const chrome = chromePath();
+  if (!chrome) {
+    console.log('Google Chrome topilmadi: CRM oddiy brauzerda ochiladi, chek printer oynasi orqali chiqadi.');
+    spawn('explorer.exe', [url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    return;
+  }
+  const profile = path.join(process.env.LOCALAPPDATA, 'BeelineCRM-OfflinePrint');
+  stopChrome(profile);
+  spawn(chrome, [
+    `--user-data-dir=${profile}`, '--kiosk-printing', '--disable-print-preview',
+    '--no-first-run', '--no-default-browser-check', `--app=${url}`
+  ], { detached: true, stdio: 'ignore' }).unref();
+  console.log('CRM avtomatik chek rejimida ochildi. Windows asosiy printeri XP-80, qog\'oz 80 mm bo\'lsin.');
+}
+
+function chromePath() {
+  const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean);
+  return roots.map(root => path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe')).find(file => fs.existsSync(file));
+}
+
+// Shu profil bilan oldin ochilgan Chrome yopiladi: aks holda --kiosk-printing qabul qilinmaydi.
+function stopChrome(profile) {
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-Command',
+      `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${path.basename(profile)}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
+    ], { windowsHide: true, stdio: 'ignore' });
+  } catch { /* Chrome ochiq bo'lmasa — davom etamiz. */ }
 }
 
 try {

@@ -21,7 +21,7 @@ import type { AuthUser, CashExpense, CashExpenseCategory, CashShift, Currency, C
 import { currencyOf, roundMoney } from '../src/utils/money';
 import { applyRefundToDebts, isWithinWorkerWindow, normalizeName, refundAmount, returnableQuantity, returnedQuantity, sameCustomer } from './returnLogic';
 import { tashkentDate } from './expenseLogic';
-import { customerDebtTotal, customerLedger, CustomerLedger, customerResolver, firstNameToken, planCustomerPayment, saleAccounting, sameCustomerDebts } from '../src/utils/saleAccounting';
+import { applyCustomerCredit, customerCreditBalance, customerDebtTotal, customerNetBalance, customerLedger, CustomerLedger, customerResolver, firstNameToken, makeCustomerCredit, planCustomerPayment, saleAccounting, sameCustomerDebts } from '../src/utils/saleAccounting';
 import { normalizeSearchText } from '../src/utils/customerSearch';
 
 export class OwnerApprovalRequiredError extends Error {
@@ -774,7 +774,7 @@ class DataStore {
       const error = debtCustomerError(customerName, customerPhone);
       if (error) throw new Error(error);
     }
-    const previousCustomerDebt = customerDebtTotal(this.state.debts, customerName, customerPhone, saleCurrency);
+    const previousCustomerDebt = customerNetBalance(this.state.debts, customerName, customerPhone, saleCurrency);
 
     for (const item of salePayload.items) {
       const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
@@ -870,6 +870,8 @@ class DataStore {
         notes: `Chek raqami: ${receiptNumber}. ${salePayload.notes || ''}`.trim(),
         paymentHistory: accounting.paid > 0 ? [{ date: timestamp, amount: accounting.paid, method: 'naqd' }] : []
       };
+      // Mijozning oldingi ortiqcha to'lovi (haqqi) yangi nasiyadan ayriladi.
+      debtRecord = applyCustomerCredit(this.state.debts, debtRecord, timestamp);
       this.state.debts.unshift(debtRecord);
     }
 
@@ -1318,7 +1320,7 @@ class DataStore {
   public recordCustomerPayment(
     input: { name: string; phone?: string; currency?: Currency; amount: number; method?: 'naqd' | 'click_payme'; debtId?: string },
     actor?: { id?: string; name?: string }
-  ): { applied: number; leftover: number; debts: DebtRecord[] } {
+  ): { applied: number; leftover: number; credit: number; debts: DebtRecord[] } {
     // Kassir mijozni nasiyalaridan biri orqali ko'rsatadi (to'liq telefon unga berilmaydi).
     if (input.debtId) {
       const ref = this.state.debts.find(d => d.id === input.debtId);
@@ -1330,11 +1332,20 @@ class DataStore {
     if (!String(input.name || '').trim()) throw new Error('Mijoz ismi kerak.');
     const plan = planCustomerPayment(this.state.debts, String(input.name), input.phone, currency, Number(input.amount));
     if (plan.applied <= 0) throw new Error(plan.totalRemaining <= 0 ? "Bu mijozning ochiq nasiyasi yo'q." : "To'lov summasi musbat son bo'lishi kerak.");
-    if (plan.leftover > 0) {
-      throw new Error(`To'lov qarzdan ko'p: jami qoldiq ${currency === 'USD' ? `$${plan.totalRemaining}` : `${plan.totalRemaining} so'm`}.`);
-    }
     const changed = plan.allocations.map(a => this.recordDebtPayment(a.debtId, a.amount, method, actor));
-    return { applied: plan.applied, leftover: plan.leftover, debts: changed };
+    // Qarzdan ortiq berilgan pul qaytarilmaydi: mijoz haqqi bo'lib qoladi va keyingi nasiyasidan ayriladi.
+    if (plan.leftover > 0) {
+      const ref = changed[0];
+      const id = `debt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+      this.state.debts.unshift(makeCustomerCredit({
+        id, customerName: ref.customerName, customerPhone: ref.customerPhone, currency, amount: plan.leftover,
+        method, nowIso: new Date().toISOString(), actor
+      }));
+      this.state.lastUpdated = new Date().toISOString();
+      this.scheduleSave();
+    }
+    const credit = changed.length ? customerCreditBalance(this.state.debts, changed[0].customerName, changed[0].customerPhone, currency) : 0;
+    return { applied: plan.applied, leftover: plan.leftover, credit, debts: changed };
   }
 
   /** Savdosiz (qo'lda) nasiya yozuvi. Xodimlar ham kirita oladi; mijoz bazaga eslab qolinadi. */
@@ -1368,11 +1379,12 @@ class DataStore {
       createdByName: actor?.name,
       paymentHistory: paid > 0 ? [{ date: now, amount: paid, method: input.initialMethod === 'click_payme' ? 'click_payme' : 'naqd', employeeId: actor?.id, employeeName: actor?.name }] : []
     };
-    this.state.debts.unshift(debt);
-    this.rememberSaleCustomer(name, debt.customerPhone);
+    const withCredit = applyCustomerCredit(this.state.debts, debt, now);
+    this.state.debts.unshift(withCredit);
+    this.rememberSaleCustomer(name, withCredit.customerPhone);
     this.state.lastUpdated = now;
     this.scheduleSave();
-    return debt;
+    return withCredit;
   }
 
   // --- Online Orders (Telegram Mini App / Online Store) ---

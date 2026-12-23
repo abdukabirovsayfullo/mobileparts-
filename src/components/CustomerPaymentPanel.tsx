@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DebtRecord, StockMovement, StoreSettings } from '../types';
 import { customerDebtHistory, groupDebtsByCustomer, planCustomerPayment } from '../utils/saleAccounting';
 import { formatMoney, formatDate } from '../utils/formatters';
+import { roundMoney } from '../utils/money';
 import { printThermalHtml } from '../utils/debtStatementReceipt';
 import { DebtReminderData, PaymentReceiptData, debtReminderHtml, paymentMethodLabel, paymentReceiptHtml, paymentReceiptNumber } from '../utils/paymentReceipt';
 import { X, Search, Wallet, Printer, CheckCircle2, ArrowLeft, User } from 'lucide-react';
@@ -97,8 +98,10 @@ export const CustomerPaymentPanel: React.FC<Props> = ({ debts, movements, store,
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!selected || !plan || plan.applied <= 0 || saving) return;
-    if (plan.leftover > 0) {
-      alert(`To'lov qarzdan ko'p. Jami qarz: ${formatMoney(plan.totalRemaining, selected.currency)}`);
+    // Qarzdan ortig'i mijoz haqqi bo'lib qoladi (keyingi nasiyasidan ayriladi).
+    const total = roundMoney(plan.applied + plan.leftover, selected.currency);
+    if (plan.leftover > 0 && method === 'aralash') {
+      alert("Qarzdan ko'p to'lovni aralash usulda kiritib bo'lmaydi. Naqd yoki Click bilan bitta to'lov qiling.");
       return;
     }
     const cash = Number(cashPart) || 0;
@@ -114,7 +117,7 @@ export const CustomerPaymentPanel: React.FC<Props> = ({ debts, movements, store,
       customerName: selected.name,
       customerPhone: selected.phone,
       currency: selected.currency,
-      amount: plan.applied,
+      amount: total,
       method,
       ...(method === 'aralash' ? { parts: { naqd: cash, click_payme: plan.applied - cash } } : {}),
       allocations: plan.allocations.map((a) => ({
@@ -125,6 +128,7 @@ export const CustomerPaymentPanel: React.FC<Props> = ({ debts, movements, store,
       })),
       debtBefore: plan.totalRemaining,
       debtAfter: Math.max(0, plan.totalRemaining - plan.applied),
+      ...(plan.leftover > 0 ? { credit: plan.leftover } : {}),
       cashier: cashierName
     };
     setSaving(true);
@@ -137,7 +141,7 @@ export const CustomerPaymentPanel: React.FC<Props> = ({ debts, movements, store,
         if (!ok) alert(`Naqd ${formatMoney(cash, selected.currency)} qabul qilindi, lekin Click qismi saqlanmadi. Click qismini alohida qayta kiriting.`);
       }
     } else {
-      ok = await onPay(customer, plan.applied, method);
+      ok = await onPay(customer, total, method);
     }
     setSaving(false);
     if (!ok) return;
@@ -188,6 +192,7 @@ export const CustomerPaymentPanel: React.FC<Props> = ({ debts, movements, store,
               <div className="flex justify-between"><span>Avvalgi qarz</span><b>{formatMoney(receipt.debtBefore, receipt.currency)}</b></div>
               <div className="flex justify-between text-emerald-700"><span>To'landi ({paymentMethodLabel(receipt)})</span><b>−{formatMoney(receipt.amount, receipt.currency)}</b></div>
               <div className="flex justify-between text-base font-black border-t border-stone-200 pt-1"><span>Qolgan qarz</span><span className={receipt.debtAfter > 0 ? 'text-red-600' : 'text-emerald-700'}>{receipt.debtAfter > 0 ? formatMoney(receipt.debtAfter, receipt.currency) : "Yopildi ✓"}</span></div>
+              {!!receipt.credit && <div className="flex justify-between text-base font-black text-emerald-700"><span>Mijoz haqqi</span><span>{formatMoney(receipt.credit, receipt.currency)}</span></div>}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => printPaymentReceipt(receipt)} className="py-3 rounded-xl bg-stone-950 hover:bg-stone-800 text-white font-black text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
@@ -201,9 +206,9 @@ export const CustomerPaymentPanel: React.FC<Props> = ({ debts, movements, store,
           <div className="flex flex-col min-h-0">
             <div className="p-4 border-b border-stone-200">
               <div className="relative">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
-                <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Mijoz ismi yoki telefoni…"
-                  className="w-full pl-9 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400" />
+                <Search className="w-5 h-5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input autoFocus type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Mijoz ismi yoki telefoni…"
+                  className="w-full pl-11 pr-3 py-3 bg-stone-50 border-2 border-stone-200 rounded-xl text-base font-semibold focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-200" />
               </div>
             </div>
             <div className="overflow-y-auto divide-y divide-stone-100">
@@ -277,17 +282,21 @@ export const CustomerPaymentPanel: React.FC<Props> = ({ debts, movements, store,
 
             {plan && plan.applied > 0 && (
               <div className="text-xs bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-1">
+                <div className="flex justify-between"><span className="text-stone-600">Umumiy qarz</span><b>{formatMoney(plan.totalRemaining, selected.currency)}</b></div>
+                <div className="flex justify-between text-emerald-700"><span>To'lov</span><b>−{formatMoney(plan.applied + plan.leftover, selected.currency)}</b></div>
                 {plan.leftover > 0 ? (
-                  <div className="text-red-600 font-bold">Summa qarzdan {formatMoney(plan.leftover, selected.currency)} ko'p.</div>
-                ) : (
                   <>
-                    <div className="flex justify-between"><span className="text-stone-600">Umumiy qarz</span><b>{formatMoney(plan.totalRemaining, selected.currency)}</b></div>
-                    <div className="flex justify-between text-emerald-700"><span>To'lov</span><b>−{formatMoney(plan.applied, selected.currency)}</b></div>
-                    <div className="flex justify-between border-t border-stone-200 pt-1 font-black">
-                      <span>Qoladi</span>
-                      <span className="text-red-600">{formatMoney(plan.totalRemaining - plan.applied, selected.currency)}</span>
+                    <div className="flex justify-between border-t border-stone-200 pt-1 font-black text-emerald-700">
+                      <span>Qarz yopiladi, mijoz haqqi</span>
+                      <span>−{formatMoney(plan.leftover, selected.currency)}</span>
                     </div>
+                    <div className="text-[11px] text-stone-500">Ortiqcha {formatMoney(plan.leftover, selected.currency)} keyingi nasiyasidan avtomatik ayriladi.</div>
                   </>
+                ) : (
+                  <div className="flex justify-between border-t border-stone-200 pt-1 font-black">
+                    <span>Qoladi</span>
+                    <span className="text-red-600">{formatMoney(plan.totalRemaining - plan.applied, selected.currency)}</span>
+                  </div>
                 )}
               </div>
             )}
@@ -297,9 +306,9 @@ export const CustomerPaymentPanel: React.FC<Props> = ({ debts, movements, store,
               To'lovdan keyin chekni avtomatik chiqarish
             </label>
 
-            <button type="submit" disabled={saving || !plan || plan.applied <= 0 || plan.leftover > 0 || (method === 'aralash' && (!(Number(cashPart) > 0) || Number(cashPart) >= plan.applied))}
+            <button type="submit" disabled={saving || !plan || plan.applied <= 0 || (method === 'aralash' && plan.leftover > 0) || (method === 'aralash' && (!(Number(cashPart) > 0) || Number(cashPart) >= plan.applied))}
               className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-black text-base cursor-pointer">
-              {saving ? 'Saqlanmoqda…' : `To'lovni qabul qilish${plan && plan.applied > 0 && !plan.leftover ? ` — ${formatMoney(plan.applied, selected.currency)}` : ''}`}
+              {saving ? 'Saqlanmoqda…' : `To'lovni qabul qilish${plan && plan.applied > 0 ? ` — ${formatMoney(plan.applied + plan.leftover, selected.currency)}` : ''}`}
             </button>
           </form>
         )}

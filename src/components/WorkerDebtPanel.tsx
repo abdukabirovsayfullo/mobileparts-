@@ -63,7 +63,8 @@ export const WorkerDebtPanel: React.FC<{ onChanged?: () => void; storeInfo: Stor
     const raw = amounts[customer.debtId];
     const amount = customer.currency === 'USD' ? Number(raw ?? customer.remaining) : Math.round(Number(raw ?? customer.remaining));
     if (!Number.isFinite(amount) || amount <= 0) { setError("To'lov summasini kiriting."); return; }
-    if (amount > customer.remaining) { setError(`To'lov jami qarzdan ko'p: ${formatMoney(customer.remaining, customer.currency)}.`); return; }
+    // Qarzdan ortig'i mijoz haqqi bo'lib qoladi: server uni keyingi nasiyadan ayiradi.
+    if (amount > customer.remaining && !window.confirm(`To'lov qarzdan ${formatMoney(amount - customer.remaining, customer.currency)} ko'p. Ortig'i mijoz haqqi bo'lib qoladi va keyingi nasiyasidan ayriladi. Davom etasizmi?`)) return;
     setBusyId(customer.debtId); setError(''); setMessage('');
     try {
       const response = await fetch('/api/v1/debts/customer-pay', {
@@ -73,7 +74,7 @@ export const WorkerDebtPanel: React.FC<{ onChanged?: () => void; storeInfo: Stor
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "To'lov saqlanmadi.");
-      setMessage(`${customer.name}: ${formatMoney(amount, customer.currency)} qabul qilindi. Jami qoldiq: ${formatMoney(body.remaining ?? Math.max(0, customer.remaining - amount), customer.currency)}`);
+      setMessage(`${customer.name}: ${formatMoney(amount, customer.currency)} qabul qilindi. Jami qoldiq: ${formatMoney(body.remaining ?? Math.max(0, customer.remaining - amount), customer.currency)}${body.leftover > 0 ? `. Mijoz haqqi: ${formatMoney(body.credit ?? body.leftover, customer.currency)}` : ''}`);
       setAmounts(prev => { const next = { ...prev }; delete next[customer.debtId]; return next; });
       await search(query);
       onChanged?.();
@@ -158,7 +159,7 @@ export const WorkerDebtPanel: React.FC<{ onChanged?: () => void; storeInfo: Stor
 
             <div className="flex flex-wrap items-end gap-2">
               <label className="text-[11px] font-bold">To‘lov summasi
-                <input type="number" min={c.currency === 'USD' ? 0.01 : 1} step="any" max={c.remaining} value={amounts[c.debtId] ?? c.remaining}
+                <input type="number" min={c.currency === 'USD' ? 0.01 : 1} step="any" value={amounts[c.debtId] ?? c.remaining}
                   onChange={event => setAmounts(prev => ({ ...prev, [c.debtId]: event.target.value }))} className="mt-0.5 block w-36 rounded-lg border border-stone-300 px-2 py-2 text-sm" />
               </label>
               <label className="text-[11px] font-bold">Usul

@@ -4,9 +4,9 @@ import { tashkentDate } from '../../server/expenseLogic';
 
 export function debtPaymentsForDay(debts: DebtRecord[], movements: StockMovement[], date: string) {
   const rows = debts.flatMap(debt => (debt.paymentHistory || []).flatMap((p,index) => {
-    if (p.method === 'vazvrat' || tashkentDate(p.date) !== date) return [];
+    if (p.method === 'vazvrat' || p.method === 'avans' || tashkentDate(p.date) !== date) return [];
     const sale = movements.find(m => m.id === debt.movementId);
-    return [{id:`${debt.id}:${index}`,debtId:debt.id,name:debt.customerName,phone:debt.customerPhone,date:p.date,amount:p.amount,method:p.method,currency:currencyOf(debt),employee:p.employeeName||'',advance:p.date===debt.createdAt,receipt:sale?.receiptNumber||'',remaining:debt.remainingAmount}];
+    return [{id:`${debt.id}:${index}`,debtId:debt.id,name:debt.customerName,phone:debt.customerPhone,date:p.date,amount:p.amount,method:p.method,currency:currencyOf(debt),employee:p.employeeName||'',advance:debt.kind!=='avans'&&p.date===debt.createdAt,receipt:debt.kind==='avans'?'Ortiqcha to‘lov — mijoz haqqi':sale?.receiptNumber||'',remaining:debt.remainingAmount}];
   }));
   const groups = new Map<string,{key:string;name:string;phone:string;date:string;method:string;currency:ReturnType<typeof currencyOf>;advance:boolean;amount:number;employee:string;rows:typeof rows}>();
   for (const r of rows) {

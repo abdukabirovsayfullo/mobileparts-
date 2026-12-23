@@ -16,6 +16,8 @@ export interface PaymentReceiptData {
   allocations: { createdAt: string; amount: number; remainingAfter: number; label?: string }[];
   debtBefore: number;
   debtAfter: number;
+  /** Qarzdan ortiq to'langan summa: mijoz haqqi, keyingi nasiyadan ayriladi. */
+  credit?: number;
   cashier?: string;
 }
 
@@ -69,6 +71,7 @@ export function paymentReceiptHtml(r: PaymentReceiptData): string {
       ${row('Avvalgi qarz', som(r.debtBefore), 'bold')}
       <div class="paid">${row(`TO'LANDI (${paymentMethodLabel(r)})`, som(r.amount))}</div>
       <div class="grand">${row('QOLGAN QARZ', r.debtAfter <= 0 ? "0 — to'liq yopildi" : som(r.debtAfter))}</div>
+      ${r.credit && r.credit > 0 ? `<div class="grand">${row('MIJOZ HAQQI', som(r.credit))}</div><div class="detail">Keyingi xariddan ayriladi.</div>` : ''}
       <div class="sign"><span>Kassir: ________</span><span>Mijoz: ________</span></div>
       <div class="footer">To'lovingiz uchun rahmat!</div>
     </div></body></html>`;
