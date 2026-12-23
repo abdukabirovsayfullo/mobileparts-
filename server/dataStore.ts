@@ -122,7 +122,10 @@ const DEMO_MOVEMENT_IDS = new Set(INITIAL_MOVEMENTS.map(item => item.id));
 const DEMO_DEBT_IDS = new Set(INITIAL_DEBTS.map(item => item.id));
 const DEMO_SUPPLIER_DEBT_IDS = new Set(INITIAL_SUPPLIER_DEBTS.map(item => item.id));
 const removeDemoMovements = (items: StockMovement[]) => items.filter(item => !DEMO_MOVEMENT_IDS.has(item.id));
-const removeDemoDebts = (items: DebtRecord[]) => items.filter(item => !DEMO_DEBT_IDS.has(item.id));
+// Bekor qilingan nasiya doim yopiq: eski sinxron birlashtirish qoldiqni qayta tiklab yuborgan yozuvlar ham tuzaladi.
+const closeCancelledDebt = (item: DebtRecord): DebtRecord =>
+  item.cancelledAt && (item.status !== 'yopildi' || item.remainingAmount !== 0) ? { ...item, status: 'yopildi', remainingAmount: 0 } : item;
+const removeDemoDebts = (items: DebtRecord[]) => items.filter(item => !DEMO_DEBT_IDS.has(item.id)).map(closeCancelledDebt);
 const removeDemoSupplierDebts = (items: SupplierDebtRecord[]) => items.filter(item => !DEMO_SUPPLIER_DEBT_IDS.has(item.id));
 
 class DataStore {

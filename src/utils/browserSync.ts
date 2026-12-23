@@ -40,6 +40,7 @@ export function mergeBrowserSnapshot(base: any, local: any, remote: any) {
         entry.paidAmount = Math.max(0, entry.paidAmount - shared);
         entry.remainingAmount = Math.max(0, entry.totalDebt - entry.paidAmount);
         entry.status = entry.remainingAmount === 0 ? 'yopildi' : entry.paidAmount > 0 ? 'qisman_tolandi' : 'faol';
+        if ((entry as { cancelledAt?: string }).cancelledAt) { entry.remainingAmount = 0; entry.status = 'yopildi'; }
       }
     }
   }

@@ -44,3 +44,15 @@ test('sync conflict cannot transfer an existing debt to another customer', () =>
   const result=mergeBrowserSnapshot(b,l,r).debts[0];
   assert.equal(result.customerName,'ALI');assert.equal(result.customerPhone,'901234567');assert.equal(result.paidAmount,100);
 });
+
+test('a cancelled debt stays closed after a sync conflict', () => {
+  const base: any = state(5), local: any = state(5), remote: any = state(5);
+  const debt = { id: 'd', customerName: 'UMIDJON 888', customerPhone: '911690001', totalDebt: 250000, paidAmount: 0, remainingAmount: 250000, status: 'faol', paymentHistory: [] };
+  base.debts = [debt];
+  local.debts = [{ ...debt, remainingAmount: 0, status: 'yopildi', cancelledAt: '2026-11-14T10:11:00Z', auditLog: [{ date: '2026-11-14T10:11:00Z', action: 'bekor', details: 'Bekor qilindi (qoldiq 250000 edi). Sabab: xato' }] }];
+  remote.debts = [debt];
+  remote.categories.push('NEW');
+  const merged = mergeBrowserSnapshot(base, local, remote);
+  assert.equal(merged.debts[0].remainingAmount, 0);
+  assert.equal(merged.debts[0].status, 'yopildi');
+});

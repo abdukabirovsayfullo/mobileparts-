@@ -1303,8 +1303,22 @@ export default function App() {
   };
 
   // Update product in warehouse
-  const handleUpdateProduct = (updated: Product) => {
-    setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  // Tahrirlash oynasi ochiq turganda boshqa qurilmada savdo yoki kirim bo'lishi
+  // mumkin. Oynadagi eski nusxa yangi ma'lumot ustiga yozilmasligi uchun faqat
+  // foydalanuvchi o'zgartirgan maydonlar olinadi; qoldiqqa esa faqat farq
+  // (yangi - oyna ochilgandagi) qo'shiladi.
+  const handleUpdateProduct = (updated: Product, opened?: Product) => {
+    setProducts((prev) => prev.map((p) => {
+      if (p.id !== updated.id) return p;
+      if (!opened) return updated;
+      const next: Product = { ...p };
+      for (const key of Object.keys(updated) as (keyof Product)[]) {
+        if (key === 'stock') continue;
+        if (JSON.stringify(updated[key]) !== JSON.stringify(opened[key])) (next as any)[key] = updated[key];
+      }
+      next.stock = Math.max(0, p.stock + (updated.stock - opened.stock));
+      return next;
+    }));
   };
 
   // Delete product
@@ -1342,6 +1356,7 @@ export default function App() {
       product: Product;
       isNew: boolean;
       addedStock: number;
+      baseStock?: number;
     }[],
     createKirimRecord: boolean,
     supplierName: string,
@@ -1375,7 +1390,10 @@ export default function App() {
 
           const idx = updated.findIndex((p) => p.id === cleanProduct.id);
           if (idx !== -1) {
-            updated[idx] = cleanProduct;
+            // Fayl tanlangandan keyin sotilgan tovarlar qoldig'i qayta tiklanmasligi
+            // uchun mavjud tovarga faqat import qilinayotgan farq qo'shiladi.
+            const baseStock = typeof item.baseStock === 'number' ? item.baseStock : updated[idx].stock;
+            updated[idx] = { ...cleanProduct, stock: Math.max(0, updated[idx].stock + (cleanProduct.stock - baseStock)) };
           } else {
             updated.unshift(cleanProduct);
           }

@@ -68,7 +68,17 @@ fi
 STAMP="$(date +%Y%m%dT%H%M%S)"
 log "4/6 Zaxira: data/ va joriy dist/"
 mkdir -p "$APP_DIR/backups/deploy"
-tar -C "$APP_DIR" -czf "$APP_DIR/backups/deploy/data-$STAMP.tar.gz" data
+# Server ishlayotgan paytda data/ ga yozishi mumkin (fayllar .tmp + rename orqali
+# yoziladi). GNU tar bunda 1 kodi bilan chiqadi ("file changed as we read it") —
+# bu xato emas. Faqat 2+ (haqiqiy xato) bo'lsa to'xtaymiz.
+set +e
+tar -C "$APP_DIR" --exclude='*.tmp' --warning=no-file-changed --ignore-failed-read \
+  -czf "$APP_DIR/backups/deploy/data-$STAMP.tar.gz" data
+TAR_RC=$?
+set -e
+if [ "$TAR_RC" -gt 1 ]; then
+  echo "Xato: data/ zaxirasini olib bo'lmadi (tar kodi $TAR_RC)"; exit 1
+fi
 ROLLBACK="$APP_DIR/dist.rollback-before-$SHA-$STAMP"
 cp -a "$APP_DIR/dist" "$ROLLBACK"
 echo "data zaxirasi: backups/deploy/data-$STAMP.tar.gz"

@@ -54,6 +54,7 @@ interface ExcelImportModalProps {
       product: Product;
       isNew: boolean;
       addedStock: number;
+      baseStock?: number;
     }[],
     createKirimRecord: boolean,
     supplierName: string,
@@ -64,6 +65,7 @@ interface ExcelImportModalProps {
       product: Product;
       isNew: boolean;
       addedStock: number;
+      baseStock?: number;
     }[],
     createKirimRecord: boolean,
     supplierName: string,
@@ -554,6 +556,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         product: Product;
         isNew: boolean;
         addedStock: number;
+        baseStock?: number;
       }[] = [];
 
       validItems.forEach((item, index) => {
@@ -585,7 +588,8 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           itemsToImport.push({
             product: updatedProduct,
             isNew: false,
-            addedStock: incomingStock
+            addedStock: incomingStock,
+            baseStock: prevStock
           });
         } else {
           const newProduct: Product = {
