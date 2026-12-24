@@ -17,7 +17,7 @@ import {
   OnlineOrderStatus,
   SaleReceiptData
 } from '../src/types';
-import type { AuthUser, CashExpense, CashExpenseCategory, CashShift, Currency, CustomerProfile } from '../src/types';
+import type { AuthUser, CashExpense, CashExpenseCategory, CashShift, Currency, CustomerProfile, InventoryCount, InventoryCountLine } from '../src/types';
 import { currencyOf, roundMoney } from '../src/utils/money';
 import { applyRefundToDebts, isWithinWorkerWindow, normalizeName, refundAmount, returnableQuantity, returnedQuantity, sameCustomer } from './returnLogic';
 import { tashkentDate } from './expenseLogic';
@@ -50,6 +50,12 @@ export interface TelegramConfig {
   autoAlertLowStock: boolean;
   autoPrintOnlineOrders?: boolean;
   lastAlertSentAt?: string;
+  /** Kunlik zaxira yuboriladigan shaxsiy chat (guruh emas: bazada mijozlar ma'lumoti bor). */
+  backupChatId?: string;
+  backupEnabled?: boolean;
+  lastBackupDay?: string;
+  lastBackupAt?: string;
+  lastBackupError?: string;
 }
 
 /** Kanal reklamasi sozlamalari va avtomatik post jadvali. */
@@ -98,6 +104,7 @@ export interface PosDatabaseState {
   customers: CustomerProfile[];
   telegramConfig?: TelegramConfig;
   promoSettings?: PromoSettings;
+  inventoryCounts?: InventoryCount[];
   lastUpdated: string;
   deviceLastMerge?: string;
 }
@@ -553,6 +560,61 @@ class DataStore {
     this.state.lastUpdated = shift.reopenedAt;
     this.scheduleSave();
     return shift;
+  }
+
+  // --- Inventarizatsiya ---
+  public getInventoryCounts(limit = 50): InventoryCount[] {
+    return (this.state.inventoryCounts || []).slice(0, limit);
+  }
+
+  /**
+   * Sanoq natijasini omborga yozadi: har tovarga (sanalgan − sanoq boshidagi qoldiq) farqi qo'shiladi,
+   * shuning uchun sanoq paytidagi sotuvlar yo'qolmaydi. Sanalmagan tovarlarga tegilmaydi.
+   */
+  public applyInventoryCount(
+    input: { startedAt?: string; note?: string; category?: string; lines: Array<{ productId: string; expected: number; counted: number }> },
+    actor?: { id?: string; name?: string }
+  ): InventoryCount {
+    if (!Array.isArray(input.lines) || !input.lines.length) throw new Error('Sanalgan tovar yo\'q.');
+    const seen = new Set<string>();
+    for (const line of input.lines) {
+      if (seen.has(line.productId)) throw new Error('Bitta tovar ikki marta yuborildi.');
+      seen.add(line.productId);
+      if (!Number.isInteger(line.counted) || line.counted < 0 || !Number.isInteger(line.expected) || line.expected < 0) {
+        throw new Error('Sanoq soni 0 yoki undan katta butun son bo\'lishi kerak.');
+      }
+      if (!this.state.products.some(p => p.id === line.productId)) throw new Error('Tovar topilmadi (o\'chirilgan bo\'lishi mumkin). Sanoqni yangilang.');
+    }
+    const now = new Date().toISOString();
+    const lines: InventoryCountLine[] = input.lines.map(line => {
+      const product = this.state.products.find(p => p.id === line.productId)!;
+      const before = product.stock;
+      const after = Math.max(0, before + (line.counted - line.expected));
+      product.stock = after;
+      return { productId: product.id, name: product.name, category: product.category, expected: line.expected, counted: line.counted, before, after, unitCost: Number(product.purchasePrice) || 0 };
+    });
+    const short = lines.filter(l => l.counted < l.expected);
+    const over = lines.filter(l => l.counted > l.expected);
+    const record: InventoryCount = {
+      id: `inv-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      startedAt: String(input.startedAt || now),
+      createdAt: now,
+      byName: actor?.name,
+      note: String(input.note || '').trim() || undefined,
+      category: String(input.category || '').trim() || undefined,
+      lines,
+      totals: {
+        lines: lines.length,
+        shortQty: short.reduce((s, l) => s + l.expected - l.counted, 0),
+        shortCost: Math.round(short.reduce((s, l) => s + (l.expected - l.counted) * l.unitCost, 0)),
+        overQty: over.reduce((s, l) => s + l.counted - l.expected, 0),
+        overCost: Math.round(over.reduce((s, l) => s + (l.counted - l.expected) * l.unitCost, 0))
+      }
+    };
+    this.state.inventoryCounts = [record, ...(this.state.inventoryCounts || [])];
+    this.state.lastUpdated = now;
+    this.scheduleSave();
+    return record;
   }
 
   // --- Telegram Integration ---
@@ -1286,7 +1348,7 @@ class DataStore {
     return this.state.debts;
   }
 
-  public recordDebtPayment(debtId: string, amount: number, method: 'naqd' | 'click_payme' = 'naqd', actor?: { id?: string; name?: string }): DebtRecord {
+  public recordDebtPayment(debtId: string, amount: number, method: 'naqd' | 'click_payme' = 'naqd', actor?: { id?: string; name?: string }, at = new Date().toISOString()): DebtRecord {
     const debt = this.state.debts.find(d => d.id === debtId);
     if (!debt) {
       throw new Error(`Nasiya yozuvi topilmadi (ID: ${debtId})`);
@@ -1304,7 +1366,7 @@ class DataStore {
 
     if (!debt.paymentHistory) debt.paymentHistory = [];
     debt.paymentHistory.push({
-      date: new Date().toISOString(),
+      date: at,
       amount: payAmount,
       method,
       employeeId: actor?.id,
@@ -1332,14 +1394,16 @@ class DataStore {
     if (!String(input.name || '').trim()) throw new Error('Mijoz ismi kerak.');
     const plan = planCustomerPayment(this.state.debts, String(input.name), input.phone, currency, Number(input.amount));
     if (plan.applied <= 0) throw new Error(plan.totalRemaining <= 0 ? "Bu mijozning ochiq nasiyasi yo'q." : "To'lov summasi musbat son bo'lishi kerak.");
-    const changed = plan.allocations.map(a => this.recordDebtPayment(a.debtId, a.amount, method, actor));
+    // Bitta to'lovning barcha qismlari bir xil vaqt bilan yoziladi: hisobotda bitta to'lov bo'lib ko'rinadi.
+    const at = new Date().toISOString();
+    const changed = plan.allocations.map(a => this.recordDebtPayment(a.debtId, a.amount, method, actor, at));
     // Qarzdan ortiq berilgan pul qaytarilmaydi: mijoz haqqi bo'lib qoladi va keyingi nasiyasidan ayriladi.
     if (plan.leftover > 0) {
       const ref = changed[0];
       const id = `debt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
       this.state.debts.unshift(makeCustomerCredit({
         id, customerName: ref.customerName, customerPhone: ref.customerPhone, currency, amount: plan.leftover,
-        method, nowIso: new Date().toISOString(), actor
+        method, nowIso: at, actor
       }));
       this.state.lastUpdated = new Date().toISOString();
       this.scheduleSave();
