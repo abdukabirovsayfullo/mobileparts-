@@ -1,4 +1,3 @@
-import { ownerPinNeedsChange, PIN_WARNING_KEY } from '../utils/pinRules';
 import React, { useEffect, useMemo, useState } from 'react';
 import { KeyRound, Loader2, ShieldCheck, UserRound, Wrench } from 'lucide-react';
 import { AuthUser, UserRole } from '../types';
@@ -56,11 +55,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Kirish amalga oshmadi.');
-      // Rahbar PINi qisqa yoki oson bo'lsa, CRM ichida almashtirish eslatmasi chiqadi (PIN o'zi saqlanmaydi).
-      try {
-        if (data.user?.role === 'owner' && ownerPinNeedsChange(pin)) sessionStorage.setItem(PIN_WARNING_KEY, '1');
-        else sessionStorage.removeItem(PIN_WARNING_KEY);
-      } catch { /* ixtiyoriy */ }
       setPin('');
       onLogin(data.user);
     } catch (loginError) {

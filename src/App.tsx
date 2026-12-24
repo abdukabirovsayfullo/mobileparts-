@@ -1,6 +1,5 @@
 import { OfflineDevicePanel } from './components/OfflineDevicePanel';
 import { InventoryView } from './components/InventoryView';
-import { PIN_WARNING_KEY } from './utils/pinRules';
 import { TelegramBackupPanel } from './components/TelegramBackupPanel';
 import { DebtPaymentsView } from './components/DebtPaymentsView';
 import { browserSnapshot, mergeBrowserSnapshot } from './utils/browserSync';
@@ -174,14 +173,6 @@ export default function App() {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isOnline, setIsOnline] = useState(canReachPos());
   const isAdminUnlocked = authUser?.role === 'owner';
-  // Kirishda PIN oson deb topilgan bo'lsa (LoginScreen belgilaydi), almashtirilguncha eslatma turadi.
-  const [pinWeak, setPinWeak] = useState(() => { try { return sessionStorage.getItem(PIN_WARNING_KEY) === '1'; } catch { return false; } });
-  useEffect(() => {
-    const sync = () => { try { setPinWeak(sessionStorage.getItem(PIN_WARNING_KEY) === '1'); } catch { /* ixtiyoriy */ } };
-    window.addEventListener('mp-pin-changed', sync);
-    sync();
-    return () => window.removeEventListener('mp-pin-changed', sync);
-  }, [authUser?.id]);
   const [isPromoOpen, setIsPromoOpen] = useState(false);
   useEffect(() => {
     if (!authUser) return;
@@ -1861,12 +1852,6 @@ export default function App() {
         {/* Main Container */}
         <main className={`flex-1 w-full mx-auto px-2.5 sm:px-6 pt-3 sm:pt-6 pb-28 lg:pb-12 overflow-x-clip ${activeTab === 'chiqim' ? 'max-w-[1700px]' : 'max-w-7xl'}`}>
         {isLocalDevice && <OfflineDevicePanel local />}
-        {isAdminUnlocked && pinWeak && (
-          <div className="mb-3 rounded-2xl border-2 border-rose-300 bg-rose-50 p-3 flex flex-wrap items-center justify-between gap-2 text-sm text-rose-900">
-            <span><b>Rahbar PINi oson yoki qisqa.</b> Uni kamida 6 xonali, topish qiyin PINga almashtiring.</span>
-            <button type="button" onClick={() => setActiveTab('hisobchi')} className="rounded-xl bg-rose-600 px-4 py-2 font-bold text-white">PINni almashtirish</button>
-          </div>
-        )}
         {activeTab === 'report' && (
           !isAdminUnlocked ? (
             <div className="py-16 px-4 text-center max-w-md mx-auto space-y-4">
