@@ -9,7 +9,7 @@ const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
 import type { CustomerStatement } from './customerStatement';
 
-const METHOD: Record<string, string> = { naqd: 'Naqd', click_payme: 'Click / Payme', uzum: 'Uzum', vazvrat: 'Tovar qaytarildi' };
+const METHOD: Record<string, string> = { naqd: 'Naqd', click_payme: 'Click / Payme', uzum: 'Uzum', vazvrat: 'Tovar qaytarildi', avans: 'Oldingi haqqidan' };
 
 /** Mijozga yuborish uchun A4 "Mijoz hisobi": kun bo'yicha xaridlar, to'lovlar, hozirgi umumiy qarz. */
 export function createCustomerStatementPdf(s: CustomerStatement, store: StoreSettings): jsPDF {

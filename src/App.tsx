@@ -1,4 +1,5 @@
 import { OfflineDevicePanel } from './components/OfflineDevicePanel';
+import { DebtPaymentsView } from './components/DebtPaymentsView';
 import { browserSnapshot, mergeBrowserSnapshot } from './utils/browserSync';
 import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { Product, StockMovement, DebtRecord, PaymentMethod, SaleReceiptData, CustomerProfile, SupplierDebtRecord, StoreSettings, AuthUser, Currency } from './types';
@@ -102,7 +103,8 @@ const prefetchLazyViews = () => {
 };
 import { 
   RotateCcw, Smartphone, ShieldCheck, HelpCircle, Monitor, Lock, ShieldAlert,
-  ShoppingBag, ArrowDownLeft, Package, BookOpen, SlidersHorizontal, X, Truck, BarChart3, Calculator, FileText, KeyRound, FileSpreadsheet, Camera, Code2, Sparkles, Users, LogOut
+  ShoppingBag, ArrowDownLeft, Package, BookOpen, SlidersHorizontal, X, Truck, BarChart3, Calculator, FileText, KeyRound, FileSpreadsheet, Camera, Code2, Sparkles, Users, LogOut,
+  Wallet
 } from 'lucide-react';
 
 const STORAGE_KEYS = {
@@ -1958,9 +1960,14 @@ export default function App() {
             onAddCustomerPayment={handleAddCustomerPayment}
             onUpdateDebt={isAdminUnlocked ? handleUpdateDebt : undefined}
             onPurgeCustomer={isAdminUnlocked ? handlePurgeCustomer : undefined}
+            onOpenPayments={() => setActiveTab('debt-payments')}
             currentUserName={authUser?.name}
             customers={customers}
           />
+        )}
+
+        {activeTab === 'debt-payments' && isAdminUnlocked && (
+          <DebtPaymentsView debts={debts} movements={movements} storeName={(storeInfo ?? STORE_INFO).name} />
         )}
 
         {activeTab === 'supplier-debts' && (
@@ -2422,6 +2429,29 @@ export default function App() {
                 <div className="mt-2">
                   <div className="text-xs font-black">Kunlik Foyda</div>
                   <div className="text-[10px] text-stone-400 mt-0.5">Sof daromad & tushum</div>
+                </div>
+              </button>
+
+              {/* Nasiya to'lovlari (kunlik) */}
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  if (!isAdminUnlocked) handleRequireAdminPin('debt-payments');
+                  else setActiveTab('debt-payments');
+                }}
+                className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                  activeTab === 'debt-payments'
+                    ? 'bg-emerald-500 text-white border-emerald-500'
+                    : 'bg-stone-950 hover:bg-stone-800 text-stone-200 border-stone-800'
+                }`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  <Wallet className="w-5 h-5 text-emerald-400" />
+                  {!isAdminUnlocked && <Lock className="w-3.5 h-3.5 text-stone-500" />}
+                </div>
+                <div className="mt-2">
+                  <div className="text-xs font-black">Nasiya to'lovlari</div>
+                  <div className="text-[10px] text-stone-400 mt-0.5">Kunlik: oldingi va keyingi qarz</div>
                 </div>
               </button>
 

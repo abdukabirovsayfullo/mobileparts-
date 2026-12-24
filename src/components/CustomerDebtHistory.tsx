@@ -4,10 +4,11 @@ import { currencyOf } from '../utils/money';
 import { formatMoney } from '../utils/formatters';
 import { customerResolver } from '../utils/saleAccounting';
 import { buildCustomerStatement } from '../utils/customerStatement';
+import { debtPaymentEvents } from '../utils/debtPaymentReport';
 import { tashkentDate } from '../../server/expenseLogic';
 import { FileDown, Wallet, RotateCcw, Loader2, Printer, Trash2, X } from 'lucide-react';
 
-const METHOD: Record<string, string> = { naqd: 'Naqd', click_payme: 'Click / Payme', uzum: 'Uzum', vazvrat: 'Tovar qaytarildi' };
+const METHOD: Record<string, string> = { naqd: 'Naqd', click_payme: 'Click / Payme', uzum: 'Uzum', vazvrat: 'Tovar qaytarildi', avans: 'Oldingi haqqidan' };
 const dayLabel = (day: string) => {
   const [y, m, d] = day.split('-');
   return `${d}.${m}.${y}`;
@@ -74,6 +75,14 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
     [debts, movements, chosen?.key, chosen?.name, chosen?.phone, chosen?.currency, from, to]
   );
   const money = (n: number) => formatMoney(n, chosen?.currency || 'UZS');
+  // Har bir to'lovdan oldingi va keyingi umumiy qarz ("Nasiya to'lovlari" sahifasi bilan bir xil hisob).
+  const paymentEvents = useMemo(
+    () => (chosen ? debtPaymentEvents(debts, movements, () => true).filter((e) => e.customerKey === chosen.key) : []),
+    [debts, movements, chosen?.key]
+  );
+  const eventFor = (date: string) => paymentEvents.find((e) => Math.abs(new Date(e.date).getTime() - new Date(date).getTime()) <= 5000);
+  const shownEvents = new Set<string>();
+  const debtLabel = (v: number) => (v > 0 ? money(v) : v === 0 ? '0' : `haqqi ${money(-v)}`);
   const phoneTail = chosen?.phone.replace(/\D/g, '').slice(-9);
   const shared = !!phoneTail && phoneTail.length === 9 && groups.some((g) => g.key !== chosen?.key && g.phone.replace(/\D/g, '').slice(-9) === phoneTail);
 
@@ -230,7 +239,16 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
             <div className="divide-y">
               {[...statement.payments, ...statement.returns].sort((a, b) => b.date.localeCompare(a.date)).map((p, i) => (
                 <div key={i} className="px-4 py-2.5 text-sm flex flex-wrap justify-between gap-2">
-                  <span className="text-stone-600">{dateTimeLabel(p.date)} · {METHOD[p.method] || p.method}{p.employeeName ? ` · ${p.employeeName}` : ''}</span>
+                  <span className="text-stone-600">
+                    {dateTimeLabel(p.date)} · {METHOD[p.method] || p.method}{p.employeeName ? ` · ${p.employeeName}` : ''}
+                    {(() => {
+                      const e = p.method === 'vazvrat' ? undefined : eventFor(p.date);
+                      // Bitta to'lov bir nechta nasiyaga bo'lingan bo'lsa, holat faqat birinchi qatorda.
+                      if (!e || shownEvents.has(e.id)) return null;
+                      shownEvents.add(e.id);
+                      return e ? <span className="block text-xs font-bold text-stone-800">Qarzi: {debtLabel(e.before)} → {debtLabel(e.after)}</span> : null;
+                    })()}
+                  </span>
                   <strong className={p.method === 'vazvrat' ? 'text-sky-700' : 'text-emerald-700'}>−{money(p.amount)}</strong>
                 </div>
               ))}

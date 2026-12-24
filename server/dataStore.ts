@@ -1286,7 +1286,7 @@ class DataStore {
     return this.state.debts;
   }
 
-  public recordDebtPayment(debtId: string, amount: number, method: 'naqd' | 'click_payme' = 'naqd', actor?: { id?: string; name?: string }): DebtRecord {
+  public recordDebtPayment(debtId: string, amount: number, method: 'naqd' | 'click_payme' = 'naqd', actor?: { id?: string; name?: string }, at = new Date().toISOString()): DebtRecord {
     const debt = this.state.debts.find(d => d.id === debtId);
     if (!debt) {
       throw new Error(`Nasiya yozuvi topilmadi (ID: ${debtId})`);
@@ -1304,7 +1304,7 @@ class DataStore {
 
     if (!debt.paymentHistory) debt.paymentHistory = [];
     debt.paymentHistory.push({
-      date: new Date().toISOString(),
+      date: at,
       amount: payAmount,
       method,
       employeeId: actor?.id,
@@ -1332,14 +1332,16 @@ class DataStore {
     if (!String(input.name || '').trim()) throw new Error('Mijoz ismi kerak.');
     const plan = planCustomerPayment(this.state.debts, String(input.name), input.phone, currency, Number(input.amount));
     if (plan.applied <= 0) throw new Error(plan.totalRemaining <= 0 ? "Bu mijozning ochiq nasiyasi yo'q." : "To'lov summasi musbat son bo'lishi kerak.");
-    const changed = plan.allocations.map(a => this.recordDebtPayment(a.debtId, a.amount, method, actor));
+    // Bitta to'lovning barcha qismlari bir xil vaqt bilan yoziladi: hisobotda bitta to'lov bo'lib ko'rinadi.
+    const at = new Date().toISOString();
+    const changed = plan.allocations.map(a => this.recordDebtPayment(a.debtId, a.amount, method, actor, at));
     // Qarzdan ortiq berilgan pul qaytarilmaydi: mijoz haqqi bo'lib qoladi va keyingi nasiyasidan ayriladi.
     if (plan.leftover > 0) {
       const ref = changed[0];
       const id = `debt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
       this.state.debts.unshift(makeCustomerCredit({
         id, customerName: ref.customerName, customerPhone: ref.customerPhone, currency, amount: plan.leftover,
-        method, nowIso: new Date().toISOString(), actor
+        method, nowIso: at, actor
       }));
       this.state.lastUpdated = new Date().toISOString();
       this.scheduleSave();

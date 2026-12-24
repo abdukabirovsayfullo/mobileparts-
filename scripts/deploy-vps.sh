@@ -90,6 +90,9 @@ echo "eski dist:     $(basename "$ROLLBACK")"
 log "5/6 Yangi versiya qo'yilmoqda va qayta ishga tushirilmoqda"
 rm -rf "$APP_DIR/dist.new"
 cp -a dist "$APP_DIR/dist.new"
+# Eski JS/CSS fayllar ham qoladi: deploydan oldin ochilgan sahifa PDF va boshqa
+# keyin yuklanadigan qismlarni topa olsin (aks holda "PDF tayyorlanmadi" chiqadi).
+if [[ -d "$APP_DIR/dist/assets" ]]; then cp -an "$APP_DIR/dist/assets/." "$APP_DIR/dist.new/assets/" 2>/dev/null || true; fi
 rm -rf "$APP_DIR/dist"
 mv "$APP_DIR/dist.new" "$APP_DIR/dist"
 pm2 restart "$PM2_NAME" --update-env >/dev/null </dev/null

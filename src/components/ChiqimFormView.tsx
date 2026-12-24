@@ -1,4 +1,3 @@
-import { DebtPaymentsPanel } from './DebtPaymentsPanel';
 import { ProductSearchList } from './ProductSearchList';
 import { debtCustomerError } from '../utils/checkoutCustomer';
 import { DailySalesPanel } from './DailySalesPanel';
@@ -1592,7 +1591,6 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
         </div>
       </div>
 
-      <DebtPaymentsPanel debts={debts} movements={historyMovements || recentChiqimMovements} />
       <DailySalesPanel movements={historyMovements || recentChiqimMovements} onPrint={onPrintReceipt} />
 
       {/* Printable Receipt Modal */}

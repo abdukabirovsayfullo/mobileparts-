@@ -21,7 +21,8 @@ interface Props {
 const METHOD_LABEL: Record<string, string> = {
   naqd: 'Naqd',
   click_payme: 'Click / Payme',
-  vazvrat: 'Tovar qaytarildi'
+  vazvrat: 'Tovar qaytarildi',
+  avans: 'Oldingi haqqidan'
 };
 
 const statusBadge = (d: DebtRecord) => {

@@ -16,6 +16,7 @@ import {
   Undo2,
   UserRound,
   Users,
+  Wallet,
   X
 } from 'lucide-react';
 import type { StoreSettings } from '../types';
@@ -165,6 +166,7 @@ export const CompactSidebar: React.FC<Props> = ({
         {navItem('kirim', 'Tovar kirimi', PackagePlus)}
         {navItem('stock', 'Ombor', Box, <Badge count={outOfStockCount} tone="alert" />)}
         {navItem('debts', 'Mijoz nasiyalari', BookOpen, <Badge count={activeDebtsCount} tone="info" />)}
+        {navItem('debt-payments', "Nasiya to'lovlari", Wallet)}
         {navItem('supplier-debts', 'Ta’minotchi qarzi', CircleDollarSign, <Badge count={activeSupplierDebtsCount} tone="info" />)}
         {navItem('telegram-orders', 'Telegram zakazlar', Smartphone, <Badge count={unprintedOrdersCount} tone="alert" />)}
         {navItem('report', 'Hisobotlar', BarChart3)}

@@ -1,4 +1,3 @@
-import { DebtPaymentsPanel } from './DebtPaymentsPanel';
 import { CustomerDebtHistory } from './CustomerDebtHistory';
 import React, { useState, useMemo } from 'react';
 import { CustomerProfile, DebtRecord, PaymentMethod, StockMovement, StoreSettings } from '../types';
@@ -43,6 +42,8 @@ interface DebtsViewProps {
   onPurgeCustomer?: (customer: { name: string; phone?: string }) => Promise<boolean>;
   currentUserName?: string;
   customers?: CustomerProfile[];
+  /** "Nasiya to'lovlari" sahifasini ochish (kunlik to'lovlar, to'lovdan oldingi/keyingi qarz). */
+  onOpenPayments?: () => void;
 }
 
 export const DebtsView: React.FC<DebtsViewProps> = ({
@@ -55,7 +56,8 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
   onUpdateDebt,
   onPurgeCustomer,
   currentUserName,
-  customers = []
+  customers = [],
+  onOpenPayments
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'barchasi' | 'faol' | 'yopildi'>('faol');
@@ -378,9 +380,9 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
       )}
 
       {/* Action Bar */}
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        {/* Search */}
-        <div className="relative flex-1 md:max-w-xl">
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs flex flex-col items-stretch gap-3">
+        {/* Search: alohida qatorda, to'liq kenglikda */}
+        <div className="relative w-full">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-400" />
           <input
             type="search"
@@ -532,7 +534,12 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
         />
       )}
 
-      <DebtPaymentsPanel debts={debts} movements={movements} />
+      {onOpenPayments && (
+        <button type="button" onClick={onOpenPayments} className="w-full flex items-center justify-between gap-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 p-4 text-left">
+          <span><b className="block text-emerald-900">Nasiya to'lovlari — kunlik hisobot</b><span className="text-sm text-emerald-800">Kim qancha to'ladi, to'lovdan oldin va keyin qancha qarzi bor</span></span>
+          <span className="font-black text-emerald-700">Ochish →</span>
+        </button>
+      )}
 
       {viewMode === 'davr' && <DebtPeriodReport debts={debts} movements={movements} store={storeInfo ?? STORE_INFO} query={searchQuery} />}
 
