@@ -1,3 +1,4 @@
+import { weakPin } from '../src/utils/pinRules';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -34,7 +35,33 @@ const SESSION_COOKIE = 'mp_session';
 const OWNER_IDLE_MS = 8 * 60 * 60 * 1000;
 const WORKER_IDLE_MS = 12 * 60 * 60 * 1000;
 const sessions = new Map<string, SessionRecord>();
-const failedLogins = new Map<string, { count: number; lockedUntil: number }>();
+const failedLogins = new Map<string, { count: number; lockedUntil: number; strikes?: number }>();
+
+/**
+ * Xato PIN: har 5 xatodan keyin qulf, har safar ikki baravar uzoqroq (1, 2, 4 ... 60 daqiqagacha).
+ * 4 xonali PINni ketma-ket terib topishni amalda imkonsiz qiladi. Qulf bo'lsa soniyalarini qaytaradi.
+ */
+function registerFailure(key: string): number {
+  const attempt = failedLogins.get(key) || { count: 0, lockedUntil: 0, strikes: 0 };
+  const count = attempt.count + 1;
+  if (count < 5) {
+    failedLogins.set(key, { ...attempt, count, lockedUntil: 0 });
+    return 0;
+  }
+  const strikes = (attempt.strikes || 0) + 1;
+  const seconds = Math.min(3600, 60 * 2 ** (strikes - 1));
+  failedLogins.set(key, { count: 0, lockedUntil: Date.now() + seconds * 1000, strikes });
+  return seconds;
+}
+const waitText = (seconds: number) => seconds >= 120 ? `${Math.ceil(seconds / 60)} daqiqa` : `${seconds} soniya`;
+
+/** Yangi PIN qoidalari: 4–8 raqam, oson bo'lmasin; Rahbar PINi kamida 6 raqam. Xato matnini qaytaradi. */
+export function pinProblem(pin: string, role: UserRole): string | undefined {
+  if (!/^\d{4,8}$/.test(pin)) return "PIN 4–8 xonali raqam bo'lishi kerak.";
+  if (role === 'owner' && pin.length < 6) return "Rahbar PINi kamida 6 xonali bo'lishi kerak.";
+  if (weakPin(pin)) return "Bu PIN juda oson (masalan 1111, 1234, 1212). Boshqa PIN tanlang.";
+  return undefined;
+}
 
 const publicUser = ({ pinHash: _pinHash, ...user }: StoredUser): AuthUser => user;
 
@@ -134,9 +161,8 @@ export function verifyOwnerApproval(req: Request, pin: unknown): { ok: true; own
     ? authDatabase.users.find(user => user.role === 'owner' && user.active && verifyPin(value, user.pinHash))
     : undefined;
   if (!owner) {
-    const count = attempt.count + 1;
-    failedLogins.set(attemptKey, { count: count >= 5 ? 0 : count, lockedUntil: count >= 5 ? Date.now() + 60_000 : 0 });
-    return { ok: false, status: count >= 5 ? 429 : 403, error: count >= 5 ? "5 marta xato Rahbar PIN'i. 60 soniya kuting." : "Rahbar PIN'i noto'g'ri." };
+    const locked = registerFailure(attemptKey);
+    return { ok: false, status: locked ? 429 : 403, error: locked ? `5 marta xato Rahbar PIN'i. ${waitText(locked)} kuting.` : "Rahbar PIN'i noto'g'ri." };
   }
   failedLogins.delete(attemptKey);
   return { ok: true, ownerName: owner.name };
@@ -213,13 +239,12 @@ authRouter.post('/login', (req, res) => {
   }
 
   if (!user || !/^\d{4,8}$/.test(pin) || !verifyPin(pin, user.pinHash)) {
-    const count = attempt.count + 1;
-    const lockedUntil = count >= 5 ? Date.now() + 60_000 : 0;
-    failedLogins.set(attemptKey, { count: count >= 5 ? 0 : count, lockedUntil });
-    return res.status(lockedUntil ? 429 : 401).json({
+    const locked = registerFailure(attemptKey);
+    const left = 5 - (failedLogins.get(attemptKey)?.count || 0);
+    return res.status(locked ? 429 : 401).json({
       success: false,
-      error: lockedUntil ? '5 marta xato PIN kiritildi. 60 soniya kuting.' : `PIN noto'g'ri. ${5 - count} ta urinish qoldi.`,
-      retryAfter: lockedUntil ? 60 : undefined
+      error: locked ? `5 marta xato PIN kiritildi. ${waitText(locked)} kuting.` : `PIN noto'g'ri. ${left} ta urinish qoldi.`,
+      retryAfter: locked || undefined
     });
   }
 
@@ -256,9 +281,9 @@ authRouter.post('/manage/users', requireOwner, (req, res) => {
   const name = String(req.body?.name || '').trim();
   const pin = String(req.body?.pin || '').trim();
   const role: UserRole = req.body?.role === 'technician' ? 'technician' : 'worker';
-  if (name.length < 2 || !/^\d{4,8}$/.test(pin)) {
-    return res.status(400).json({ success: false, error: 'Ism va 4–8 xonali PIN kiriting.' });
-  }
+  if (name.length < 2) return res.status(400).json({ success: false, error: 'Ism kiriting.' });
+  const problem = pinProblem(pin, role);
+  if (problem) return res.status(400).json({ success: false, error: problem });
   const now = new Date().toISOString();
   const user: StoredUser = {
     id: `${role}-${crypto.randomUUID()}`,
@@ -283,8 +308,24 @@ authRouter.patch('/manage/users/:id', requireOwner, (req, res) => {
   if (typeof req.body?.name === 'string' && req.body.name.trim().length >= 2) user.name = req.body.name.trim();
   if (typeof req.body?.active === 'boolean') user.active = req.body.active;
   if (typeof req.body?.pin === 'string') {
-    if (!/^\d{4,8}$/.test(req.body.pin)) return res.status(400).json({ success: false, error: "PIN 4–8 xonali bo'lishi kerak." });
-    user.pinHash = hashPin(req.body.pin);
+    const pin = req.body.pin.trim();
+    const problem = pinProblem(pin, user.role);
+    if (problem) return res.status(400).json({ success: false, error: problem });
+    // Rahbar PINini almashtirish uchun joriy PIN shart: ochiq qolgan sessiyadan begona odam almashtira olmasin.
+    if (user.role === 'owner') {
+      const key = `${clientIp(req)}:owner-pin-change`;
+      if ((failedLogins.get(key)?.lockedUntil || 0) > Date.now()) return res.status(429).json({ success: false, error: 'Biroz kuting va qayta urinib ko‘ring.' });
+      if (!verifyPin(String(req.body?.currentPin || '').trim(), user.pinHash)) {
+        const locked = registerFailure(key);
+        return res.status(locked ? 429 : 403).json({ success: false, error: locked ? `Ko'p xato. ${waitText(locked)} kuting.` : "Joriy PIN noto'g'ri." });
+      }
+      failedLogins.delete(key);
+    }
+    if (verifyPin(pin, user.pinHash)) return res.status(400).json({ success: false, error: 'Yangi PIN eskisi bilan bir xil.' });
+    user.pinHash = hashPin(pin);
+    // Bu foydalanuvchining boshqa qurilmalardagi sessiyalari yopiladi (shu qurilma ochiq qoladi).
+    const current = parseCookies(req)[SESSION_COOKIE];
+    for (const [token, session] of sessions) if (session.userId === user.id && token !== current) sessions.delete(token);
   }
   authDatabase.updatedAt = new Date().toISOString();
   saveAuthDatabase(authDatabase);

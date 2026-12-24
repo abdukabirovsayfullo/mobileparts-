@@ -1,4 +1,7 @@
 import { OfflineDevicePanel } from './components/OfflineDevicePanel';
+import { InventoryView } from './components/InventoryView';
+import { PIN_WARNING_KEY } from './utils/pinRules';
+import { TelegramBackupPanel } from './components/TelegramBackupPanel';
 import { DebtPaymentsView } from './components/DebtPaymentsView';
 import { browserSnapshot, mergeBrowserSnapshot } from './utils/browserSync';
 import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
@@ -104,7 +107,7 @@ const prefetchLazyViews = () => {
 import { 
   RotateCcw, Smartphone, ShieldCheck, HelpCircle, Monitor, Lock, ShieldAlert,
   ShoppingBag, ArrowDownLeft, Package, BookOpen, SlidersHorizontal, X, Truck, BarChart3, Calculator, FileText, KeyRound, FileSpreadsheet, Camera, Code2, Sparkles, Users, LogOut,
-  Wallet
+  Wallet, ClipboardCheck
 } from 'lucide-react';
 
 const STORAGE_KEYS = {
@@ -171,6 +174,14 @@ export default function App() {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isOnline, setIsOnline] = useState(canReachPos());
   const isAdminUnlocked = authUser?.role === 'owner';
+  // Kirishda PIN oson deb topilgan bo'lsa (LoginScreen belgilaydi), almashtirilguncha eslatma turadi.
+  const [pinWeak, setPinWeak] = useState(() => { try { return sessionStorage.getItem(PIN_WARNING_KEY) === '1'; } catch { return false; } });
+  useEffect(() => {
+    const sync = () => { try { setPinWeak(sessionStorage.getItem(PIN_WARNING_KEY) === '1'); } catch { /* ixtiyoriy */ } };
+    window.addEventListener('mp-pin-changed', sync);
+    sync();
+    return () => window.removeEventListener('mp-pin-changed', sync);
+  }, [authUser?.id]);
   const [isPromoOpen, setIsPromoOpen] = useState(false);
   useEffect(() => {
     if (!authUser) return;
@@ -1850,6 +1861,12 @@ export default function App() {
         {/* Main Container */}
         <main className={`flex-1 w-full mx-auto px-2.5 sm:px-6 pt-3 sm:pt-6 pb-28 lg:pb-12 overflow-x-clip ${activeTab === 'chiqim' ? 'max-w-[1700px]' : 'max-w-7xl'}`}>
         {isLocalDevice && <OfflineDevicePanel local />}
+        {isAdminUnlocked && pinWeak && (
+          <div className="mb-3 rounded-2xl border-2 border-rose-300 bg-rose-50 p-3 flex flex-wrap items-center justify-between gap-2 text-sm text-rose-900">
+            <span><b>Rahbar PINi oson yoki qisqa.</b> Uni kamida 6 xonali, topish qiyin PINga almashtiring.</span>
+            <button type="button" onClick={() => setActiveTab('hisobchi')} className="rounded-xl bg-rose-600 px-4 py-2 font-bold text-white">PINni almashtirish</button>
+          </div>
+        )}
         {activeTab === 'report' && (
           !isAdminUnlocked ? (
             <div className="py-16 px-4 text-center max-w-md mx-auto space-y-4">
@@ -1966,6 +1983,10 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'inventory' && isAdminUnlocked && (
+          <InventoryView products={products} categories={categories} onApplied={() => fetchLatestStateFromServer(undefined, true)} />
+        )}
+
         {activeTab === 'debt-payments' && isAdminUnlocked && (
           <DebtPaymentsView debts={debts} movements={movements} storeName={(storeInfo ?? STORE_INFO).name} />
         )}
@@ -2027,6 +2048,7 @@ export default function App() {
           ) : (
             <>
               {!isLocalDevice && <OfflineDevicePanel local={false} />}
+              {!isLocalDevice && <TelegramBackupPanel />}
               <WorkerManagement />
               <HisobchiPanelView
                 products={products}
@@ -2429,6 +2451,29 @@ export default function App() {
                 <div className="mt-2">
                   <div className="text-xs font-black">Kunlik Foyda</div>
                   <div className="text-[10px] text-stone-400 mt-0.5">Sof daromad & tushum</div>
+                </div>
+              </button>
+
+              {/* Inventarizatsiya */}
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  if (!isAdminUnlocked) handleRequireAdminPin('inventory');
+                  else setActiveTab('inventory');
+                }}
+                className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                  activeTab === 'inventory'
+                    ? 'bg-amber-400 text-stone-950 border-amber-400'
+                    : 'bg-stone-950 hover:bg-stone-800 text-stone-200 border-stone-800'
+                }`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  <ClipboardCheck className="w-5 h-5 text-amber-400" />
+                  {!isAdminUnlocked && <Lock className="w-3.5 h-3.5 text-stone-500" />}
+                </div>
+                <div className="mt-2">
+                  <div className="text-xs font-black">Inventarizatsiya</div>
+                  <div className="text-[10px] text-stone-400 mt-0.5">Tovar sanash va solishtirish</div>
                 </div>
               </button>
 

@@ -1,3 +1,4 @@
+import { PIN_WARNING_KEY } from '../utils/pinRules';
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Loader2, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import { AuthUser } from '../types';
@@ -42,7 +43,11 @@ export const WorkerManagement: React.FC = () => {
     }
   };
 
-  const updateUser = async (id: string, update: { active?: boolean; pin?: string }) => {
+  const [pinFor, setPinFor] = useState<AuthUser | null>(null);
+  const [pinForm, setPinForm] = useState({ current: '', next: '', repeat: '' });
+  const [pinError, setPinError] = useState('');
+
+  const updateUser = async (id: string, update: { active?: boolean; pin?: string; currentPin?: string }): Promise<boolean> => {
     setMessage('');
     const response = await fetch(`/api/v1/auth/manage/users/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -52,15 +57,55 @@ export const WorkerManagement: React.FC = () => {
     const data = await response.json();
     setMessage(response.ok ? 'O‘zgarish saqlandi.' : (data.error || 'Saqlanmadi.'));
     if (response.ok) await refresh();
+    else setPinError(data.error || 'Saqlanmadi.');
+    return response.ok;
   };
 
   const changePin = (user: AuthUser) => {
-    const nextPin = window.prompt(`${user.name} uchun yangi 4–8 xonali PIN kiriting:`);
-    if (nextPin) updateUser(user.id, { pin: nextPin });
+    setPinFor(user);
+    setPinForm({ current: '', next: '', repeat: '' });
+    setPinError('');
   };
+
+  const submitPin = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pinFor) return;
+    if (pinForm.next !== pinForm.repeat) { setPinError("Yangi PIN va takrori bir xil emas."); return; }
+    setBusy(true);
+    const ok = await updateUser(pinFor.id, { pin: pinForm.next, ...(pinFor.role === 'owner' ? { currentPin: pinForm.current } : {}) });
+    setBusy(false);
+    if (ok) {
+      if (pinFor.role === 'owner') try { sessionStorage.removeItem(PIN_WARNING_KEY); window.dispatchEvent(new Event('mp-pin-changed')); } catch { /* ixtiyoriy */ }
+      setPinFor(null);
+      setMessage(pinFor.role === 'owner' ? "Rahbar PINi almashtirildi. Boshqa qurilmalarda qayta kirish kerak bo'ladi." : `${pinFor.name} uchun PIN almashtirildi.`);
+    }
+  };
+  const pinInput = (key: 'current' | 'next' | 'repeat', label: string) => (
+    <label className="block text-xs font-bold text-stone-600">{label}
+      <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} value={pinForm[key]}
+        onChange={e => setPinForm({ ...pinForm, [key]: e.target.value.replace(/\D/g, '') })}
+        className="mt-1 h-11 w-full rounded-xl border-2 border-stone-200 px-3 text-lg tracking-widest outline-none focus:border-amber-400" />
+    </label>
+  );
 
   return (
     <section className="mb-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+      {pinFor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setPinFor(null)}>
+          <form onSubmit={submitPin} onClick={e => e.stopPropagation()} className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-5 shadow-2xl">
+            <h3 className="font-black text-stone-900 flex items-center gap-2"><KeyRound className="h-5 w-5 text-amber-500" /> {pinFor.name}: PINni almashtirish</h3>
+            <p className="text-xs text-stone-500">{pinFor.role === 'owner' ? "Rahbar PINi kamida 6 xonali." : '4–8 xonali.'} 1111, 1234, 1212 kabi oson PIN qabul qilinmaydi. PINni hech kimga yozib yubormang.</p>
+            {pinFor.role === 'owner' && pinInput('current', 'Joriy PIN')}
+            {pinInput('next', 'Yangi PIN')}
+            {pinInput('repeat', 'Yangi PIN (takror)')}
+            {pinError && <p className="text-sm font-bold text-rose-700">{pinError}</p>}
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setPinFor(null)} className="h-11 flex-1 rounded-xl border-2 border-stone-200 text-sm font-bold">Bekor</button>
+              <button disabled={busy || pinForm.next.length < 4 || (pinFor.role === 'owner' && pinForm.current.length < 4)} className="h-11 flex-1 rounded-xl bg-stone-900 text-sm font-black text-white disabled:opacity-40">{busy ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : 'Saqlash'}</button>
+            </div>
+          </form>
+        </div>
+      )}
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-amber-500" /><h2 className="font-black text-stone-900">Xodimlar va rollar</h2></div>

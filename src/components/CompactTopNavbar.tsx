@@ -11,6 +11,7 @@ const tabNames: Record<AccountingTab, string> = {
   report: 'Hisobotlar',
   debts: 'Mijoz nasiyalari',
   'debt-payments': "Nasiya to'lovlari",
+  inventory: 'Inventarizatsiya',
   'supplier-debts': 'Ta’minotchi qarzlari',
   journal: 'Harakatlar jurnali',
   hisobchi: 'Sozlamalar',

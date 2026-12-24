@@ -7,6 +7,7 @@ import { requireOwner } from "./server/auth";
 import { installDeviceSync } from "./server/deviceSync";
 import { installCustomerTelegram } from "./server/customerTelegram";
 import { startPromoScheduler } from "./server/promoAuto";
+import { startBackupScheduler } from "./server/telegramBackup";
 
 const app = express();
 const localDevice = process.env.POS_LOCAL_DEVICE === '1';
@@ -380,6 +381,7 @@ async function startServer() {
   app.listen(PORT, host, () => {
     console.log(`Secure server running on http://${host}:${PORT}`);
     if (!localDevice) startPromoScheduler();
+    if (!localDevice) startBackupScheduler();
   });
 }
 

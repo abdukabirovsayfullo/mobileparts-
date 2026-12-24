@@ -51,7 +51,7 @@ test('PIN login, server lockout and owner-only user management', async (context)
   const createWorker = await fetch(`${base}/manage/users`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: ownerCookie || '' },
-    body: JSON.stringify({ name: 'Test Kassir', pin: '4321' })
+    body: JSON.stringify({ name: 'Test Kassir', pin: '4831' })
   });
   assert.equal(createWorker.status, 201);
   const created = await createWorker.json() as { user: { id: string } };
@@ -68,11 +68,35 @@ test('PIN login, server lockout and owner-only user management', async (context)
   const workerLogin = await fetch(`${base}/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: created.user.id, pin: '4321' })
+    body: JSON.stringify({ userId: created.user.id, pin: '4831' })
   });
   const workerCookie = workerLogin.headers.get('set-cookie');
   const forbidden = await fetch(`${base}/manage/users`, { headers: { Cookie: workerCookie || '' } });
   assert.equal(forbidden.status, 403);
+
+  // Oson PIN qabul qilinmaydi.
+  for (const pin of ['1111', '1234', '9876', '1212']) {
+    const weak = await fetch(`${base}/manage/users`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: ownerCookie || '' }, body: JSON.stringify({ name: 'Oson', pin }) });
+    assert.equal(weak.status, 400, pin);
+  }
+
+  // Rahbar PINini almashtirish: joriy PIN shart, kamida 6 xona; boshqa qurilmadagi sessiya yopiladi.
+  const otherDevice = (await fetch(`${base}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.0.0.12' }, body: JSON.stringify({ userId: 'owner', pin: '9876' }) })).headers.get('set-cookie') || '';
+  const patchOwner = (body: object) => fetch(`${base}/manage/users/owner`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: ownerCookie || '' }, body: JSON.stringify(body) });
+  assert.equal((await patchOwner({ pin: '5830' })).status, 400);
+  assert.equal((await patchOwner({ pin: '583019' })).status, 403);
+  assert.equal((await patchOwner({ pin: '583019', currentPin: '0000' })).status, 403);
+  assert.equal((await patchOwner({ pin: '583019', currentPin: '9876' })).status, 200);
+  assert.equal((await fetch(`${base}/me`, { headers: { Cookie: ownerCookie || '' } })).status, 200);
+  assert.equal((await fetch(`${base}/me`, { headers: { Cookie: otherDevice } })).status, 401);
+  const relogin = await fetch(`${base}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.0.0.13' }, body: JSON.stringify({ userId: 'owner', pin: '583019' }) });
+  assert.equal(relogin.status, 200);
+
+  // Qulf har safar uzayadi: ikkinchi 5 xatodan keyin 120 soniya.
+  const fail = () => fetch(`${base}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.0.0.20' }, body: JSON.stringify({ userId: 'owner', pin: '0000' }) });
+  for (let i = 0; i < 5; i += 1) await fail();
+  const first = await (await fail()).json() as { retryAfter?: number };
+  assert.ok(first.retryAfter && first.retryAfter <= 60);
 
   const authFile = JSON.parse(fs.readFileSync(path.join(tempRoot, 'data', 'auth.json'), 'utf8')) as { users: Array<Record<string, unknown>> };
   assert.equal('pin' in authFile.users[0], false);

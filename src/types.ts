@@ -334,3 +334,28 @@ export interface TelegramMiniAppOrderPayload {
   telegramUsername?: string;
   notes?: string;
 }
+
+/** Inventarizatsiya (sanoq) natijasi. Omborga sanoq boshlangandagi qoldiqdan farq yoziladi. */
+export interface InventoryCountLine {
+  productId: string;
+  name: string;
+  category: string;
+  /** Sanoq boshlanganda CRMdagi qoldiq. */
+  expected: number;
+  counted: number;
+  /** Yozishdan oldingi va keyingi joriy qoldiq (sanoq paytida sotuv bo'lgan bo'lsa expected dan farq qiladi). */
+  before: number;
+  after: number;
+  unitCost: number;
+}
+
+export interface InventoryCount {
+  id: string;
+  startedAt: string;
+  createdAt: string;
+  byName?: string;
+  note?: string;
+  category?: string;
+  lines: InventoryCountLine[];
+  totals: { lines: number; shortQty: number; shortCost: number; overQty: number; overCost: number };
+}

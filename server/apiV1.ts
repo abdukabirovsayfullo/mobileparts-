@@ -4,7 +4,8 @@ import { currencyOf, roundMoney } from '../src/utils/money';
 import { customerDebtTotal } from '../src/utils/saleAccounting';
 import crypto from 'node:crypto';
 import { dataStore, OwnerApprovalRequiredError, PromoSettings } from './dataStore';
-import { forgetCustomerTelegram } from './customerTelegram';
+import { forgetCustomerTelegram, customerBotToken } from './customerTelegram';
+import { sendBackupNow } from './telegramBackup';
 import { attachSessionUser, authRouter, getRequestUser, requireOwner, requireSession, verifyOwnerApproval } from './auth';
 import { activeExpensesForDate, expenseTotal, tashkentDate } from './expenseLogic';
 import { calculateShiftTotals } from './shiftLogic';
@@ -1142,6 +1143,37 @@ apiV1Router.get('/store-info', (_req: Request, res: Response) => {
       categories: state.categories
     }
   });
+});
+
+// Inventarizatsiya (faqat Rahbar).
+apiV1Router.get('/inventory', requireOwner, (_req: Request, res: Response) => res.json({ success: true, data: dataStore.getInventoryCounts() }));
+apiV1Router.post('/inventory/apply', requireOwner, (req: Request, res: Response) => {
+  try {
+    const user = getRequestUser(req);
+    const lines = Array.isArray(req.body?.lines) ? req.body.lines.map((l: any) => ({ productId: String(l?.productId || ''), expected: Number(l?.expected), counted: Number(l?.counted) })) : [];
+    const record = dataStore.applyInventoryCount({ startedAt: req.body?.startedAt, note: req.body?.note, category: req.body?.category, lines }, user ? { id: user.id, name: user.name } : undefined);
+    res.status(201).json({ success: true, data: record });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message || 'Sanoq saqlanmadi' });
+  }
+});
+
+// Kunlik zaxira Telegramga (faqat Rahbar).
+const backupStatus = () => {
+  const c = dataStore.getTelegramConfig();
+  return { hasToken: !!(c.botToken || customerBotToken()), backupChatId: c.backupChatId || '', backupEnabled: !!c.backupEnabled,
+    lastBackupAt: c.lastBackupAt || '', lastBackupError: c.lastBackupError || '' };
+};
+apiV1Router.get('/backup/telegram', requireOwner, (_req: Request, res: Response) => res.json({ success: true, data: backupStatus() }));
+apiV1Router.post('/backup/telegram', requireOwner, (req: Request, res: Response) => {
+  const chatId = String(req.body?.backupChatId ?? '').trim();
+  if (chatId && !/^-?\d{5,20}$/.test(chatId)) return res.status(400).json({ success: false, error: "Chat ID faqat raqamlardan iborat bo'ladi (masalan 123456789)." });
+  dataStore.setTelegramConfig({ backupChatId: chatId, backupEnabled: !!req.body?.backupEnabled && !!chatId });
+  res.json({ success: true, data: backupStatus() });
+});
+apiV1Router.post('/backup/telegram/send', requireOwner, async (_req: Request, res: Response) => {
+  const result = await sendBackupNow();
+  res.status(result.success ? 200 : 400).json({ ...result, data: backupStatus() });
 });
 
 // -----------------------------------------------------------------------------

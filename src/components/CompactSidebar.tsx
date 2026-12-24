@@ -6,6 +6,7 @@ import {
   Box,
   ChevronDown,
   CircleDollarSign,
+  ClipboardCheck,
   ClipboardList,
   FileSpreadsheet,
   PackagePlus,
@@ -165,6 +166,7 @@ export const CompactSidebar: React.FC<Props> = ({
         {navItem('customers', 'Doimiy mijozlar', Users)}
         {navItem('kirim', 'Tovar kirimi', PackagePlus)}
         {navItem('stock', 'Ombor', Box, <Badge count={outOfStockCount} tone="alert" />)}
+        {navItem('inventory', 'Inventarizatsiya', ClipboardCheck)}
         {navItem('debts', 'Mijoz nasiyalari', BookOpen, <Badge count={activeDebtsCount} tone="info" />)}
         {navItem('debt-payments', "Nasiya to'lovlari", Wallet)}
         {navItem('supplier-debts', 'Ta’minotchi qarzi', CircleDollarSign, <Badge count={activeSupplierDebtsCount} tone="info" />)}
