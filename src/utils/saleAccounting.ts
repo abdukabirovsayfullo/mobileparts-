@@ -561,3 +561,24 @@ export function customerLedger(debts: DebtRecord[], movements: StockMovement[], 
     remaining: roundMoney(remaining, currency)
   };
 }
+
+/**
+ * Sinxronlash xatosidan qolgan takroriy to'lov yozuvlarini olib tashlaydi: tarixdagi summa to'langan
+ * summadan oshsa, aynan bir xil (vaqti, summasi, turi, xodimi) yozuvlar ortiqchasi o'chiriladi.
+ * paidAmount o'zgarmaydi — u to'g'ri hisoblangan, faqat tarix ikki marta ko'rsatilgan.
+ */
+export function dedupeDebtPaymentHistory<T extends DebtRecord>(debt: T): T {
+  const history = debt.paymentHistory || [];
+  const total = () => history.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  if (history.length < 2 || total() <= debt.paidAmount + 0.001) return debt;
+  const kept: typeof history = [];
+  const seen = new Set<string>();
+  let excess = roundMoney(total() - debt.paidAmount, currencyOf(debt));
+  for (const p of history) {
+    const key = JSON.stringify([p.date, p.amount, p.method, p.employeeId || '', p.employeeName || '']);
+    if (seen.has(key) && excess >= p.amount - 0.001) { excess = roundMoney(excess - p.amount, currencyOf(debt)); continue; }
+    seen.add(key);
+    kept.push(p);
+  }
+  return kept.length === history.length ? debt : { ...debt, paymentHistory: kept };
+}

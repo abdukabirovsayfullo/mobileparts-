@@ -56,3 +56,19 @@ test('a cancelled debt stays closed after a sync conflict', () => {
   assert.equal(merged.debts[0].remainingAmount, 0);
   assert.equal(merged.debts[0].status, 'yopildi');
 });
+
+test("bir to'lov ikkala nusxada bo'lsa tarixda ham bir marta qoladi (60k + 40k misoli)", () => {
+  const base: any = state(5), local: any = state(5), remote: any = state(5);
+  const d1 = { id: 'a', customerName: 'TEST', customerPhone: '', totalDebt: 60000, paidAmount: 0, remainingAmount: 60000, status: 'faol', paymentHistory: [] };
+  const d2 = { id: 'b', customerName: 'TEST', customerPhone: '', totalDebt: 160000, paidAmount: 0, remainingAmount: 160000, status: 'faol', paymentHistory: [] };
+  base.debts = [d1, d2];
+  const at = '2026-12-24T12:00:00.000Z';
+  local.debts = [
+    { ...d1, paidAmount: 60000, remainingAmount: 0, status: 'yopildi', paymentHistory: [{ date: at, amount: 60000, method: 'naqd' }] },
+    { ...d2, paidAmount: 40000, remainingAmount: 120000, status: 'qisman_tolandi', paymentHistory: [{ date: at, amount: 40000, method: 'naqd' }] }
+  ];
+  remote.debts = structuredClone(local.debts);
+  remote.categories.push('NEW');
+  const merged = mergeBrowserSnapshot(base, local, remote);
+  assert.deepEqual(merged.debts.map((d: any) => [d.paidAmount, d.remainingAmount, d.paymentHistory.length]), [[60000, 0, 1], [40000, 120000, 1]]);
+});

@@ -27,3 +27,15 @@ test("haqqi tuzatish: kassaga qo'shilmaydi, keyingi nasiyadan ayriladi, hisobda 
   assert.equal(applied.remainingAmount, 50000);
   assert.equal(customerCreditBalance([fix, applied], 'Test Mijoz', '+998901234567'), 0);
 });
+
+test("takroriy to'lov tarixi tozalanadi, paidAmount va haqiqiy takror to'lovlar saqlanadi", async () => {
+  const { dedupeDebtPaymentHistory } = await import('./saleAccounting');
+  const at = '2026-12-24T12:00:00.000Z';
+  const base = { id: 'x', movementId: 's', customerName: 'T', customerPhone: '', dueDate: '', createdAt: at, status: 'yopildi' as const };
+  const dup = dedupeDebtPaymentHistory({ ...base, totalDebt: 160000, paidAmount: 160000, remainingAmount: 0, paymentHistory: [
+    { date: at, amount: 40000, method: 'naqd' }, { date: at, amount: 40000, method: 'naqd' }, { date: '2026-12-27T11:53:00.000Z', amount: 120000, method: 'naqd' }] });
+  assert.deepEqual(dup.paymentHistory!.map(p => p.amount), [40000, 120000]);
+  // Ikki xil to'lov bir xil summada, lekin tarix paidAmount bilan teng — tegilmaydi.
+  const ok = { ...base, totalDebt: 100000, paidAmount: 100000, remainingAmount: 0, paymentHistory: [{ date: at, amount: 50000, method: 'naqd' as const }, { date: at, amount: 50000, method: 'naqd' as const }] };
+  assert.equal(dedupeDebtPaymentHistory(ok), ok);
+});
