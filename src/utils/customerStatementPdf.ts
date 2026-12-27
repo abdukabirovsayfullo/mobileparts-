@@ -118,6 +118,15 @@ export function createCustomerStatementPdf(s: CustomerStatement, store: StoreSet
   doc.setFontSize(12);
   doc.text('HOZIRGI UMUMIY QARZ:', 20, y + 10.2);
   doc.text(som(s.currentDebt), 190, y + 10.2, { align: 'right' });
+  if (s.credit > 0) {
+    y += 19;
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(110, 231, 183);
+    doc.roundedRect(14, y, 182, 16, 2, 2, 'FD');
+    doc.setTextColor(4, 120, 87);
+    doc.text('MIJOZ HAQQI (keyingi nasiyadan ayriladi):', 20, y + 10.2);
+    doc.text(som(s.credit), 190, y + 10.2, { align: 'right' });
+  }
 
   doc.setTextColor(120, 113, 108);
   doc.setFont('helvetica', 'normal');

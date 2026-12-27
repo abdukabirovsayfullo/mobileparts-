@@ -69,6 +69,34 @@ export function customerCreditBalance(debts: DebtRecord[], name: string, phone?:
   return Math.max(0, roundMoney(credit - used, currency));
 }
 
+/**
+ * Rahbar tuzatishi: mijozning yo'qolgan haqqini qo'lda yozish (masalan, ortiqcha to'lovi eski versiyada
+ * hisobga olinmagan). Pul allaqachon kassada bo'lgani uchun to'lov tarixi bo'sh — kassa va hisobotlarga qo'shilmaydi.
+ */
+export function makeCreditCorrection(input: {
+  id: string; customerName: string; customerPhone?: string; currency: Currency; amount: number;
+  reason: string; nowIso: string; actor?: { id?: string; name?: string };
+}): DebtRecord {
+  const amount = roundMoney(input.amount, input.currency);
+  return {
+    id: input.id,
+    kind: 'avans',
+    movementId: `manual-avans-${input.id}`,
+    ...(input.currency === 'USD' ? { currency: 'USD' as const } : {}),
+    customerName: input.customerName.trim(),
+    customerPhone: input.customerPhone || '',
+    totalDebt: amount,
+    paidAmount: amount,
+    remainingAmount: 0,
+    dueDate: '',
+    createdAt: input.nowIso,
+    status: 'yopildi',
+    notes: `Haqqi tuzatish (kassaga qo'shilmaydi): ${input.reason.trim()}`,
+    createdByName: input.actor?.name,
+    paymentHistory: []
+  };
+}
+
 /** Qarzdan ortiq to'lov: mijoz haqqi sifatida saqlanadigan avans yozuvi (pul kassaga shu yozuv orqali kiradi). */
 export function makeCustomerCredit(input: {
   id: string; customerName: string; customerPhone?: string; currency: Currency; amount: number;
