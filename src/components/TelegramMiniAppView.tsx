@@ -29,6 +29,12 @@ import {
 
 type ShopProduct = Product & { retailPrice?: number };
 
+const CART_KEY = 'mp.miniapp.cart.v1';
+const CUSTOMER_KEY = 'mp.miniapp.customer.v1';
+const savedCustomer = (): { name?: string; phone?: string } => {
+  try { return JSON.parse(localStorage.getItem(CUSTOMER_KEY) || '{}') || {}; } catch { return {}; }
+};
+
 interface CartItem {
   product: ShopProduct;
   quantity: number;
@@ -63,7 +69,14 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const [categories, setCategories] = useState<string[]>(['Barchasi']);
   const [selectedCategory, setSelectedCategory] = useState<string>('Barchasi');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [cart, setCart] = useState<CartItem[]>([]);
+  // Savat mini-app yopilsa ham yo'qolmaydi.
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+      return Array.isArray(saved) ? saved.filter((i: any) => i?.product?.id && i.quantity > 0) : [];
+    } catch { return []; }
+  });
+  useEffect(() => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* joy yo'q */ } }, [cart]);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [submittingOrder, setSubmittingOrder] = useState<boolean>(false);
@@ -87,9 +100,9 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
   // Form fields
   const [customerName, setCustomerName] = useState<string>(
-    tgUser ? `${tgUser.first_name || ''} ${tgUser.last_name || ''}`.trim() : ''
+    savedCustomer().name || (tgUser ? `${tgUser.first_name || ''} ${tgUser.last_name || ''}`.trim() : '')
   );
-  const [customerPhone, setCustomerPhone] = useState<string>('+998 ');
+  const [customerPhone, setCustomerPhone] = useState<string>(savedCustomer().phone || '+998 ');
   const [deliveryType, setDeliveryType] = useState<'olib_ketish' | 'yetkazib_berish'>('olib_ketish');
   const [customerAddress, setCustomerAddress] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('click_payme');
@@ -163,7 +176,9 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       const matchCat = selectedCategory === 'Barchasi' || p.category.toLowerCase() === selectedCategory.toLowerCase();
       return matchCat;
     });
-    return searchProducts(categoryProducts, searchQuery);
+    const found = searchProducts(categoryProducts, searchQuery);
+    // Bor tovarlar tepada, tugaganlari pastda (qidiruv tartibi saqlanadi).
+    return [...found.filter(p => p.stock > 0), ...found.filter(p => p.stock <= 0)];
   }, [products, selectedCategory, searchQuery]);
 
   // Cart operations
@@ -277,6 +292,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         tg.HapticFeedback.notificationOccurred('success');
       }
 
+      try { localStorage.setItem(CUSTOMER_KEY, JSON.stringify({ name: customerName.trim(), phone: customerPhone.trim() })); } catch { /* joy yo'q */ }
       setConfirmedOrder(data);
       setCart([]);
       setIsCartOpen(false);
@@ -309,15 +325,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-sm font-black text-white leading-tight">
-                  Paxtaobod Beeline POS
+                  {storeData.name}
                 </h1>
-                <span className="text-[9px] px-1.5 py-0.2 bg-sky-500/20 text-sky-400 rounded-full font-bold border border-sky-500/30">
-                  Mini App
-                </span>
               </div>
               <p className="text-[11px] text-stone-400 flex items-center gap-1">
                 <MapPin className="w-3 h-3 text-amber-400" />
-                Andijon, Paxtaobod markazi
+                Paxtaobod · ehtiyot qismlar va aksessuarlar
               </p>
             </div>
           </div>
@@ -345,8 +358,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tovar yoki brend qidirish (Hoco, Remax, Type-C)..."
-            className="w-full bg-stone-900 border border-stone-800 rounded-xl pl-9 pr-4 py-2 text-xs text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-400 transition-colors"
+            placeholder="Qidirish: model, tovar yoki brend..."
+            className="w-full bg-stone-900 border border-stone-800 rounded-xl pl-9 pr-8 py-2.5 text-base text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-400 transition-colors"
           />
           {searchQuery && (
             <button
@@ -390,8 +403,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-sky-400 shrink-0" />
             <div>
-              <p className="font-bold text-sky-200">Optom narxlarda buyurtma bering</p>
-              <p className="text-[11px] text-stone-400">Tovarni tanlang va savatga qo‘shing</p>
+              <p className="font-bold text-sky-200">Aksessuarlar — optom narxda</p>
+              <p className="text-[11px] text-stone-400">Ekran, batareya va boshqa ehtiyot qismlar — chakana narxda</p>
             </div>
           </div>
           <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 rounded-full text-[10px] font-bold border border-emerald-500/30">
@@ -411,21 +424,23 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             {filteredProducts.map((product) => {
               const inCart = cart.find(item => item.product.id === product.id);
               const isOutOfStock = product.stock <= 0;
+              const accessory = isAccessoryCategory(product.category || '');
 
               return (
                 <div
                   key={product.id}
-                  className={`bg-stone-950 border rounded-2xl p-3 flex flex-col justify-between transition-all relative ${
+                  className={`bg-stone-950 border rounded-2xl p-3 flex flex-col justify-between transition-all relative ${isOutOfStock ? 'opacity-50' : ''} ${
                     inCart 
                       ? 'border-amber-400/80 shadow-md shadow-amber-500/10' 
                       : 'border-stone-800 hover:border-stone-700'
                   }`}
                 >
                   {/* Category and stock */}
-                  <div className="flex flex-col items-start gap-2 mb-2">
-                    <span className="w-full break-words rounded-lg border border-amber-400/30 bg-amber-400/10 px-2 py-1.5 text-sm font-black uppercase leading-tight text-amber-400 sm:text-base">
-                      {product.category?.trim() || 'Boshqa tovarlar'}
+                  <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                    <span className="max-w-full truncate rounded-md border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-black uppercase text-amber-400">
+                      {product.category?.trim() || 'Boshqa'}
                     </span>
+                    {accessory && <span className="rounded-md bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-black text-sky-300">OPTOM</span>}
                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                       isOutOfStock
                         ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
@@ -439,7 +454,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
                   {/* Product Title */}
                   <div className="mb-2">
-                    <h3 className="text-xs font-bold text-stone-100 line-clamp-2 leading-snug" title={product.name}>
+                    <h3 className="text-sm font-bold text-stone-100 line-clamp-3 leading-snug" title={product.name}>
                       {product.name}
                     </h3>
                   </div>
@@ -447,11 +462,11 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   {/* Price & Action Button */}
                   <div className="pt-2 border-t border-stone-800/80 mt-auto flex items-center justify-between gap-1">
                     <div className="min-w-0 space-y-1.5">
-                      <p className="text-[10px] text-stone-400">Optom narxi:</p>
-                      <p className="text-xs font-black text-amber-400 font-mono leading-tight">
+                      <p className="text-[10px] text-stone-400">{accessory ? 'Optom narxi:' : 'Narxi:'}</p>
+                      <p className="text-sm font-black text-amber-400 font-mono leading-tight">
                         {formatMoney(miniAppPrice(product))}
                       </p>
-                      {isAccessoryCategory(product.category) && Number.isFinite(product.retailPrice) && (
+                      {accessory && Number.isFinite(product.retailPrice) && product.retailPrice !== miniAppPrice(product) && (
                         <div>
                           <p className="text-[10px] text-stone-400">Chakana narxi:</p>
                           <p className="text-xs font-bold text-stone-100 font-mono leading-tight">{formatMoney(product.retailPrice!)}</p>
@@ -572,6 +587,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                           {item.product.name}
                         </h4>
                         <p className="text-[11px] font-mono text-amber-400 mt-0.5">
+                          {isAccessoryCategory(item.product.category || '') && <span className="mr-1 rounded bg-sky-500/20 px-1 text-[9px] font-black text-sky-300">OPTOM</span>}
                           {formatMoney(miniAppPrice(item.product))} x {item.quantity} = {formatMoney(miniAppPrice(item.product) * item.quantity)}
                         </p>
                       </div>
@@ -872,11 +888,11 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                     className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black rounded-2xl text-sm transition-all shadow cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {submittingOrder ? (
-                      <span>Kassaga yuborilmoqda...</span>
+                      <span>Yuborilmoqda...</span>
                     ) : (
                       <>
                         <Send className="w-4 h-4" />
-                        <span>Tasdiqlash & Kassa Printeriga</span>
+                        <span>Buyurtma berish</span>
                       </>
                     )}
                   </button>
@@ -897,13 +913,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
             <div>
               <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-500/20 text-emerald-300 rounded-full border border-emerald-500/30">
-                ✅ Kassaga Qabul Qilindi
+                ✅ Do‘konga yetib bordi
               </span>
               <h3 className="text-lg font-black text-white mt-2">
-                Buyurtmangiz Qabul Qilindi!
+                Buyurtmangiz qabul qilindi!
               </h3>
               <p className="text-xs text-stone-400 mt-1">
-                Buyurtma kassa dasturiga tushdi va avtomatik printerdan chek chiqarildi.
+                Tez orada siz bilan bog‘lanamiz. Savollar bo‘lsa: {storeData.phone}
               </p>
             </div>
 
@@ -914,7 +930,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 <span className="text-amber-400 font-bold">#{confirmedOrder.orderNumber}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-400">Kassa Cheki:</span>
+                <span className="text-stone-400">Chek:</span>
                 <span className="text-emerald-400 font-bold">#{confirmedOrder.receiptNumber}</span>
               </div>
               <div className="flex justify-between">
@@ -932,7 +948,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               onClick={() => setConfirmedOrder(null)}
               className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-stone-950 font-black rounded-2xl text-xs transition-all cursor-pointer shadow"
             >
-              Yana Xarid Qilish
+              Yana xarid qilish
             </button>
           </div>
         </div>
