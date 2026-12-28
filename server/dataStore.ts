@@ -56,6 +56,9 @@ export interface TelegramConfig {
   lastBackupDay?: string;
   lastBackupAt?: string;
   lastBackupError?: string;
+  /** Rahbarga oxirgi yuborilgan haftalik nasiya hisobotining yakshanba kesimi (ms). */
+  lastOwnerWeeklyCutoff?: number;
+  lastOwnerWeeklyError?: string;
 }
 
 /** Kanal reklamasi sozlamalari va avtomatik post jadvali. */
@@ -1698,9 +1701,16 @@ class DataStore {
       this.state.storeInfo = withoutLegacyPin(clientData.storeInfo);
     }
     if (clientData.telegramConfig) {
+      const server = this.getTelegramConfig();
       this.state.telegramConfig = {
-        ...this.getTelegramConfig(),
-        ...clientData.telegramConfig
+        ...server,
+        ...clientData.telegramConfig,
+        // Jadval holatini faqat server yuritadi: brauzerdagi eski nusxa hisobotni qayta yubortirmasin.
+        lastBackupDay: server.lastBackupDay,
+        lastBackupAt: server.lastBackupAt,
+        lastBackupError: server.lastBackupError,
+        lastOwnerWeeklyCutoff: server.lastOwnerWeeklyCutoff,
+        lastOwnerWeeklyError: server.lastOwnerWeeklyError
       };
     }
 

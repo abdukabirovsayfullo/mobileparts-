@@ -15,9 +15,9 @@ export function debtsForCustomer(customer: CustomerProfile, customers: CustomerP
   });
 }
 
-export function lastSunday(now: number, hour: number) {
+export function lastSunday(now: number, hour: number, minute = 0) {
   const local = new Date(now + 5 * 3600000);
-  const cutoff = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), hour - 5);
+  const cutoff = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), hour - 5, minute);
   const sunday = cutoff - local.getUTCDay() * DAY;
   return sunday <= now ? sunday : sunday - 7 * DAY;
 }

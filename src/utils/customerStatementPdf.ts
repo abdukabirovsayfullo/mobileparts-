@@ -12,9 +12,10 @@ import { statementLines, type CustomerStatement } from './customerStatement';
 const METHOD: Record<string, string> = { naqd: 'Naqd', click_payme: 'Click / Payme', uzum: 'Uzum', vazvrat: 'Tovar qaytarildi', avans: 'Oldingi haqqidan' };
 
 /** Mijozga yuborish uchun A4 "Mijoz hisobi": kun bo'yicha xaridlar, to'lovlar, hozirgi umumiy qarz. */
-export function createCustomerStatementPdf(s: CustomerStatement, store: StoreSettings): jsPDF {
+export function createCustomerStatementPdf(s: CustomerStatement, store: StoreSettings, into?: jsPDF): jsPDF {
   const som = (v: number) => formatSom(v, s.currency);
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const doc = into ?? new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  if (into) doc.addPage();
   const lastY = () => (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 60;
 
   // Sarlavha
@@ -54,11 +55,11 @@ export function createCustomerStatementPdf(s: CustomerStatement, store: StoreSet
   });
 
   // Bitta jadval, vaqt tartibida: har bir sotuv ostida olgan tovarlari, to'lovlar alohida qator.
-  const title = { sale: 'SOTUV', note: 'NASIYA', pay: "MIJOZ TO'LOVI", ret: 'TOVAR QAYTARILDI' } as const;
+  const title = { open: 'AVVALGI QARZ', sale: 'SOTUV', note: 'NASIYA', pay: "MIJOZ TO'LOVI", ret: 'TOVAR QAYTARILDI' } as const;
   const lines = statementLines(s).map((l) => ({
     ...l,
-    doc: title[l.kind],
-    details: l.kind === 'sale'
+    doc: l.kind === 'open' ? `${l.debt ? 'AVVALGI QARZ' : 'AVVALGI HAQQI'} (${displayDay(s.from)} gacha)` : `${title[l.kind]}   ${formatDateTime(l.time)}`,
+    details: l.kind === 'open' ? [] : l.kind === 'sale'
       ? l.items.map((it) => `${sanitizeText(it.name)}  -  ${it.quantity} ta x ${som(it.unitPrice)}${it.returnedQty ? `  (${it.returnedQty} ta qaytarilgan)` : ''}`)
       : l.kind === 'note' ? [sanitizeText(l.note || '')] : l.kind === 'pay' ? [METHOD[l.method || ''] || l.method || ''] : ['Qarzdan ayrildi']
   }));
@@ -66,7 +67,7 @@ export function createCustomerStatementPdf(s: CustomerStatement, store: StoreSet
   const totalPay = lines.reduce((t, l) => t + (l.pay || 0), 0);
   const totalDebt = lines.reduce((t, l) => t + (l.debt || 0), 0);
   const body: any[] = lines.map((l) => [
-    { content: `${l.doc}   ${formatDateTime(l.time)}\n${l.details.map((d) => `   ${d}`).join('\n')}`, styles: l.pay ? { fillColor: [240, 253, 244] } : {} },
+    { content: [l.doc, ...l.details.map((d) => `   ${d}`)].join('\n'), styles: l.pay ? { fillColor: [240, 253, 244] } : {} },
     { content: l.pay ? som(l.pay) : '', styles: l.pay ? { fillColor: [240, 253, 244] } : {} },
     { content: l.debt ? som(l.debt) : '', styles: l.pay ? { fillColor: [240, 253, 244] } : {} }
   ]);

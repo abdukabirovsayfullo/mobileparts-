@@ -4,8 +4,8 @@ import { currencyOf, roundMoney } from '../src/utils/money';
 import { customerDebtTotal } from '../src/utils/saleAccounting';
 import crypto from 'node:crypto';
 import { dataStore, OwnerApprovalRequiredError, PromoSettings } from './dataStore';
-import { forgetCustomerTelegram, customerBotToken } from './customerTelegram';
-import { sendBackupNow } from './telegramBackup';
+import { forgetCustomerTelegram, customerBotToken, weeklySchedule } from './customerTelegram';
+import { sendBackupNow, sendOwnerWeeklyNow } from './telegramBackup';
 import { attachSessionUser, authRouter, getRequestUser, requireOwner, requireSession, verifyOwnerApproval } from './auth';
 import { activeExpensesForDate, expenseTotal, tashkentDate } from './expenseLogic';
 import { calculateShiftTotals } from './shiftLogic';
@@ -1162,7 +1162,8 @@ apiV1Router.post('/inventory/apply', requireOwner, (req: Request, res: Response)
 const backupStatus = () => {
   const c = dataStore.getTelegramConfig();
   return { hasToken: !!(c.botToken || customerBotToken()), backupChatId: c.backupChatId || '', backupEnabled: !!c.backupEnabled,
-    lastBackupAt: c.lastBackupAt || '', lastBackupError: c.lastBackupError || '' };
+    lastBackupAt: c.lastBackupAt || '', lastBackupError: c.lastBackupError || '',
+    weekly: { ...weeklySchedule(), lastSentCutoff: c.lastOwnerWeeklyCutoff || 0, lastError: c.lastOwnerWeeklyError || '' } };
 };
 apiV1Router.get('/backup/telegram', requireOwner, (_req: Request, res: Response) => res.json({ success: true, data: backupStatus() }));
 apiV1Router.post('/backup/telegram', requireOwner, (req: Request, res: Response) => {
@@ -1170,6 +1171,11 @@ apiV1Router.post('/backup/telegram', requireOwner, (req: Request, res: Response)
   if (chatId && !/^-?\d{5,20}$/.test(chatId)) return res.status(400).json({ success: false, error: "Chat ID faqat raqamlardan iborat bo'ladi (masalan 123456789)." });
   dataStore.setTelegramConfig({ backupChatId: chatId, backupEnabled: !!req.body?.backupEnabled && !!chatId });
   res.json({ success: true, data: backupStatus() });
+});
+// Haftalik nasiya hisoboti (barcha mijozlar, bitta PDF) — hozir, oxirgi 7 kun bo'yicha.
+apiV1Router.post('/backup/telegram/weekly', requireOwner, async (_req: Request, res: Response) => {
+  const result = await sendOwnerWeeklyNow();
+  res.status(result.success ? 200 : 400).json({ ...result, data: backupStatus() });
 });
 apiV1Router.post('/backup/telegram/send', requireOwner, async (_req: Request, res: Response) => {
   const result = await sendBackupNow();
