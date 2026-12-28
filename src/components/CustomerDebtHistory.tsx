@@ -3,7 +3,7 @@ import type { Currency, DebtRecord, StockMovement, StoreSettings } from '../type
 import { currencyOf } from '../utils/money';
 import { formatMoney } from '../utils/formatters';
 import { customerResolver } from '../utils/saleAccounting';
-import { buildCustomerStatement, statementLines } from '../utils/customerStatement';
+import { buildCustomerStatement, debtCustomerGroups, statementLines } from '../utils/customerStatement';
 import { debtPaymentEvents } from '../utils/debtPaymentReport';
 import { tashkentDate } from '../../server/expenseLogic';
 import { FileDown, Wallet, RotateCcw, Loader2, Printer, Trash2, X } from 'lucide-react';
@@ -44,29 +44,7 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
   const [onlyActive, setOnlyActive] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
 
-  const groups = useMemo(() => {
-    const live = debts.filter((d) => !d.cancelledAt);
-    const keyOf = customerResolver(live);
-    const map = new Map<string, DebtRecord[]>();
-    for (const d of live) {
-      const name = d.customerName.trim().toLowerCase();
-      const anonymous = !name || name.includes('mijozi');
-      const key = `${keyOf(d.customerName, d.customerPhone)}|${currencyOf(d)}${anonymous ? `|${d.id}` : ''}`;
-      map.set(key, [...(map.get(key) || []), d]);
-    }
-    return [...map].map(([key, items]) => {
-      const sorted = items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      const withPhone = sorted.find((d) => d.customerPhone.replace(/\D/g, '').length >= 9);
-      return {
-        key,
-        name: sorted[0].customerName,
-        phone: withPhone?.customerPhone || sorted[0].customerPhone || '',
-        currency: currencyOf(sorted[0]),
-        count: sorted.length,
-        remaining: sorted.filter((d) => d.status !== 'yopildi').reduce((s, d) => s + Math.max(0, d.remainingAmount), 0)
-      };
-    }).sort((a, b) => b.remaining - a.remaining);
-  }, [debts]);
+  const groups = useMemo(() => debtCustomerGroups(debts), [debts]);
 
   const q = query.trim().toLowerCase();
   const visible = groups.filter((g) => (!onlyActive || g.remaining > 0) && `${g.name} ${g.phone}`.toLowerCase().includes(q));
@@ -231,9 +209,9 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
                         <td className="px-3 py-2">
                           <div className="flex flex-wrap items-baseline gap-x-2">
                             <b className={l.kind === 'ret' ? 'text-sky-800' : isPay ? 'text-emerald-800' : 'text-stone-900'}>
-                              {l.kind === 'sale' ? 'Sotuv' : l.kind === 'note' ? 'Nasiya' : l.kind === 'pay' ? "Mijoz to'lovi" : 'Tovar qaytarildi'}
+                              {l.kind === 'open' ? (l.debt ? `Avvalgi qarz (${dayLabel(statement.from)} gacha)` : `Avvalgi haqqi (${dayLabel(statement.from)} gacha)`) : l.kind === 'sale' ? 'Sotuv' : l.kind === 'note' ? 'Nasiya' : l.kind === 'pay' ? "Mijoz to'lovi" : 'Tovar qaytarildi'}
                             </b>
-                            <span className="text-xs text-stone-500">{dateTimeLabel(l.time)}</span>
+                            {l.kind !== 'open' && <span className="text-xs text-stone-500">{dateTimeLabel(l.time)}</span>}
                             {isPay && <span className="text-xs text-stone-600">· {METHOD[l.method || ''] || l.method}{l.employeeName ? ` · ${l.employeeName}` : ''}</span>}
                           </div>
                           {l.kind === 'sale' && (

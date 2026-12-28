@@ -63,11 +63,19 @@ test('link approval, offline sale, durable queue, retry and weekly deduplication
   let retryOnce = false;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const method = String(input).split('/').pop();
-    const payload = JSON.parse(String(init?.body ?? '{}'));
+    const form = init?.body instanceof FormData ? init.body : null;
+    const payload = form ? {} : JSON.parse(String(init?.body ?? '{}'));
     let result: unknown = {};
     if (method === 'getMe') result = { id: 123, username: 'test_customer_bot' };
     if (method === 'getWebhookInfo') result = { url: '' };
     if (method === 'getUpdates') { result = updates; updates = []; }
+    if (method === 'sendDocument' && form) {
+      const file = form.get('document') as Blob;
+      const head = Buffer.from(await file.arrayBuffer()).subarray(0, 5).toString();
+      assert.equal(head, '%PDF-');
+      deliveries.push(`[PDF] ${form.get('caption')}`);
+      result = { message_id: deliveries.length };
+    }
     if (method === 'sendMessage') {
       if (retryOnce) {
         retryOnce = false;
@@ -88,7 +96,7 @@ test('link approval, offline sale, durable queue, retry and weekly deduplication
     });
     const stateFile = path.join(root, 'telegram.json');
     let service = new CustomerTelegram(stateFile);
-    await service.configure({ token: 'test-token', enabled: true, weeklyHour: 9 });
+    await service.configure({ token: 'test-token', enabled: true, weeklyHour: 9, weeklyMinute: 0 });
     const pair = service.pair(customer.id);
     const nonce = new URL(pair.url).searchParams.get('start');
     updates = [{ update_id: 1, message: { chat: { id: 55, type: 'private' }, from: { first_name: 'Test' }, text: '/start ' + nonce } }];
@@ -117,7 +125,9 @@ test('link approval, offline sale, durable queue, retry and weekly deduplication
     const sunday = lastSunday(Date.now(), 9) + 7 * 86400000;
     await service.tick(sunday);
     const sent = deliveries.length;
+    assert.ok(deliveries.at(-1)?.startsWith('[PDF]'));
     assert.ok(deliveries.at(-1)?.includes('Haftalik nasiya hisobi'));
+    assert.ok(deliveries.at(-1)?.includes('Jami qolgan qarz'));
     await service.tick(sunday + 5000);
     assert.equal(deliveries.length, sent);
     assert.equal(service.overview().queued, 0);

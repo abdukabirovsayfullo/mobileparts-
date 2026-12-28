@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
 interface Overview {
-  enabled: boolean; hasToken: boolean; username?: string; weeklyHour: number; lastError?: string;
+  enabled: boolean; hasToken: boolean; username?: string; weeklyHour: number; weeklyMinute?: number; lastError?: string;
   localOnly: boolean; queued: number;
   links: { customerId: string; name: string; connected: boolean; telegramName?: string; pending: boolean; pendingName?: string }[];
   jobs: { id: string; customerName: string; text: string; status: string; createdAt: string; sentAt?: string; error?: string }[];
@@ -10,7 +10,7 @@ interface Overview {
 export function CustomerTelegramPanel() {
   const [data, setData] = useState<Overview | null>(null);
   const [token, setToken] = useState('');
-  const [hour, setHour] = useState('9');
+  const [hour, setHour] = useState('14:50');
   const [enabled, setEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -22,7 +22,7 @@ export function CustomerTelegramPanel() {
     if (!response.ok) throw new Error('Telegram holatini yuklab bo‘lmadi.');
     const body = await response.json() as Overview;
     setData(body);
-    if (initial) { setHour(String(body.weeklyHour)); setEnabled(body.hasToken ? body.enabled : true); }
+    if (initial) { setHour(`${String(body.weeklyHour).padStart(2, '0')}:${String(body.weeklyMinute ?? 0).padStart(2, '0')}`); setEnabled(body.hasToken ? body.enabled : true); }
   }, []);
 
   useEffect(() => {
@@ -63,21 +63,19 @@ export function CustomerTelegramPanel() {
         </div>
         <button type="button" onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen} className="rounded-lg border px-3 py-2 text-xs font-bold">Bot sozlamalari</button>
       </div>
-      <p className="text-xs text-stone-600">Nasiya xaridi va to‘lovidan keyin xabar yuboriladi. Haftalik hisob yakshanba kuni Toshkent vaqti bilan {data?.weeklyHour ?? 9}:00 da keladi.</p>
+      <p className="text-xs text-stone-600">Nasiya xaridi va to‘lovidan keyin xabar yuboriladi. Har yakshanba Toshkent vaqti bilan {String(data?.weeklyHour ?? 14).padStart(2, '0')}:{String(data?.weeklyMinute ?? 50).padStart(2, '0')} da har bir ulangan mijozga haftalik hisobi PDF bo‘lib boradi (nima olgani, to‘lovlari, qolgan qarzi).</p>
       {data?.localOnly && <p className="text-sm font-bold text-amber-800">Bot va mijozlar ulanishini VPS saytidan boshqaring. Oflayn savdo VPS’ga sinxronlangach xabar yuboriladi.</p>}
       {settingsOpen && !data?.localOnly && (
         <form className="grid gap-3 rounded-xl bg-stone-50 p-3 sm:grid-cols-2" onSubmit={async e => {
           e.preventDefault();
-          const result = await action('/config', { ...(token.trim() ? { token: token.trim() } : {}), enabled, weeklyHour: Number(hour) });
+          const result = await action('/config', { ...(token.trim() ? { token: token.trim() } : {}), enabled, weeklyHour: Number(hour.split(':')[0]), weeklyMinute: Number(hour.split(':')[1] || 0) });
           if (result) setToken('');
         }}>
           <label className="text-xs font-bold">Bot tokeni
             <input type="password" autoComplete="new-password" value={token} onChange={e => setToken(e.target.value)} placeholder={data?.hasToken ? 'Token saqlangan. Almashtirish uchun yozing.' : 'BotFather bergan token'} className="mt-1 w-full rounded-lg border p-2 text-stone-900" />
           </label>
-          <label className="text-xs font-bold">Yakshanbalik hisob soati · Toshkent
-            <select value={hour} onChange={e => setHour(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2">
-              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-            </select>
+          <label className="text-xs font-bold">Yakshanbalik hisob vaqti · Toshkent
+            <input type="time" value={hour} onChange={e => setHour(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" />
           </label>
           <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Avtomatik xabarlar yoqilgan</label>
           <button disabled={busy} className="rounded-lg bg-sky-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Tekshirilmoqda…' : 'Tekshirish va saqlash'}</button>

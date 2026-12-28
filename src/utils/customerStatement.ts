@@ -1,5 +1,5 @@
 import type { Currency, DebtRecord, StockMovement } from '../types';
-import { customerCreditBalance, customerDebtHistory, mergeLedgerPayments, LedgerPayment } from './saleAccounting';
+import { customerCreditBalance, customerDebtHistory, customerResolver, mergeLedgerPayments, LedgerPayment } from './saleAccounting';
 import { currencyOf, roundMoney } from './money';
 import { tashkentDate } from '../../server/expenseLogic';
 
@@ -87,7 +87,7 @@ export function buildCustomerStatement(
 /** "1C" uslubidagi qator: sotuv (tovarlari bilan), qo'lda nasiya, to'lov yoki qaytarish — vaqt tartibida. */
 export interface StatementLine {
   time: string;
-  kind: 'sale' | 'note' | 'pay' | 'ret';
+  kind: 'open' | 'sale' | 'note' | 'pay' | 'ret';
   items: StatementItem[];
   note?: string;
   method?: string;
@@ -98,9 +98,24 @@ export interface StatementLine {
   debt?: number;
 }
 
+/**
+ * Davr boshidagi qarz (1C dagi "boshlang'ich qoldiq"): hozirgi qarz − davrdagi nasiyalar + davrdagi to'lovlar.
+ * Faqat davr bugungacha davom etsa hisoblanadi (aks holda "hozirgi qarz" davr oxiriga mos kelmaydi).
+ * Musbat — qarz, manfiy — mijozning haqqi.
+ */
+export function statementOpening(s: CustomerStatement, today = tashkentDate()): number | null {
+  if (!s.from || (s.to && s.to < today)) return null;
+  const net = s.currentDebt - s.credit;
+  return roundMoney(net - s.period.purchases + s.period.payments + s.period.returns, s.currency);
+}
+
 /** PDF va ekran uchun bitta jadval: eng eskisi birinchi; bir vaqtda sotuv to'lovdan oldin. */
-export function statementLines(s: CustomerStatement): StatementLine[] {
+export function statementLines(s: CustomerStatement, today = tashkentDate()): StatementLine[] {
   const lines: StatementLine[] = [];
+  const opening = statementOpening(s, today);
+  if (opening) {
+    lines.push({ time: `${s.from}T00:00:00+05:00`, kind: 'open', items: [], ...(opening > 0 ? { debt: opening } : { pay: -opening }) });
+  }
   for (const day of s.days) {
     for (const p of day.purchases) {
       lines.push(p.items.length
@@ -110,6 +125,31 @@ export function statementLines(s: CustomerStatement): StatementLine[] {
   }
   for (const p of s.payments) lines.push({ time: p.date, kind: 'pay', items: [], method: p.method, employeeName: p.employeeName, pay: p.amount });
   for (const p of s.returns) lines.push({ time: p.date, kind: 'ret', items: [], method: p.method, employeeName: p.employeeName, pay: p.amount });
-  const rank = (l: StatementLine) => (l.kind === 'sale' || l.kind === 'note' ? 0 : 1);
+  const rank = (l: StatementLine) => (l.kind === 'open' ? -1 : l.kind === 'sale' || l.kind === 'note' ? 0 : 1);
   return lines.sort((a, b) => a.time.localeCompare(b.time) || rank(a) - rank(b));
+}
+
+/** Nasiya mijozlari (ekrandagi "Mijoz tarixi" ro'yxati bilan bir xil guruhlash). */
+export function debtCustomerGroups(debts: DebtRecord[]) {
+  const live = debts.filter((d) => !d.cancelledAt);
+  const keyOf = customerResolver(live);
+  const map = new Map<string, DebtRecord[]>();
+  for (const d of live) {
+    const name = d.customerName.trim().toLowerCase();
+    const anonymous = !name || name.includes('mijozi');
+    const key = `${keyOf(d.customerName, d.customerPhone)}|${currencyOf(d)}${anonymous ? `|${d.id}` : ''}`;
+    map.set(key, [...(map.get(key) || []), d]);
+  }
+  return [...map].map(([key, items]) => {
+    const sorted = items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const withPhone = sorted.find((d) => d.customerPhone.replace(/\D/g, '').length >= 9);
+    return {
+      key,
+      name: sorted[0].customerName,
+      phone: withPhone?.customerPhone || sorted[0].customerPhone || '',
+      currency: currencyOf(sorted[0]),
+      count: sorted.length,
+      remaining: sorted.filter((d) => d.status !== 'yopildi').reduce((s, d) => s + Math.max(0, d.remainingAmount), 0)
+    };
+  }).sort((a, b) => b.remaining - a.remaining);
 }
