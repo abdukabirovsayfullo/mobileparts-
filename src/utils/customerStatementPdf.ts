@@ -7,7 +7,7 @@ import { displayDay, formatSom } from './debtStatementReceipt';
 /** Toshkent vaqti (ekrandagi bilan bir xil), qurilma soat mintaqasidan qat'i nazar. */
 const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
-import type { CustomerStatement } from './customerStatement';
+import { statementLines, type CustomerStatement } from './customerStatement';
 
 const METHOD: Record<string, string> = { naqd: 'Naqd', click_payme: 'Click / Payme', uzum: 'Uzum', vazvrat: 'Tovar qaytarildi', avans: 'Oldingi haqqidan' };
 
@@ -54,19 +54,14 @@ export function createCustomerStatementPdf(s: CustomerStatement, store: StoreSet
   });
 
   // Bitta jadval, vaqt tartibida: har bir sotuv ostida olgan tovarlari, to'lovlar alohida qator.
-  type Line = { time: string; order: number; doc: string; details: string[]; pay?: number; debt?: number };
-  const lines: Line[] = [];
-  for (const day of s.days) {
-    for (const p of day.purchases) {
-      const details = p.items.length
-        ? p.items.map((it) => `${sanitizeText(it.name)}  -  ${it.quantity} ta x ${som(it.unitPrice)}${it.returnedQty ? `  (${it.returnedQty} ta qaytarilgan)` : ''}`)
-        : [sanitizeText(p.note || "Qo'lda yozilgan nasiya")];
-      lines.push({ time: p.time, order: 0, doc: p.items.length ? 'SOTUV' : 'NASIYA', details, debt: p.amount });
-    }
-  }
-  for (const p of s.payments) lines.push({ time: p.date, order: 1, doc: "MIJOZ TO'LOVI", details: [METHOD[p.method] || p.method], pay: p.amount });
-  for (const p of s.returns) lines.push({ time: p.date, order: 1, doc: 'TOVAR QAYTARILDI', details: ['Qarzdan ayrildi'], pay: p.amount });
-  lines.sort((a, b) => a.time.localeCompare(b.time) || a.order - b.order);
+  const title = { sale: 'SOTUV', note: 'NASIYA', pay: "MIJOZ TO'LOVI", ret: 'TOVAR QAYTARILDI' } as const;
+  const lines = statementLines(s).map((l) => ({
+    ...l,
+    doc: title[l.kind],
+    details: l.kind === 'sale'
+      ? l.items.map((it) => `${sanitizeText(it.name)}  -  ${it.quantity} ta x ${som(it.unitPrice)}${it.returnedQty ? `  (${it.returnedQty} ta qaytarilgan)` : ''}`)
+      : l.kind === 'note' ? [sanitizeText(l.note || '')] : l.kind === 'pay' ? [METHOD[l.method || ''] || l.method || ''] : ['Qarzdan ayrildi']
+  }));
 
   const totalPay = lines.reduce((t, l) => t + (l.pay || 0), 0);
   const totalDebt = lines.reduce((t, l) => t + (l.debt || 0), 0);

@@ -3,7 +3,7 @@ import type { Currency, DebtRecord, StockMovement, StoreSettings } from '../type
 import { currencyOf } from '../utils/money';
 import { formatMoney } from '../utils/formatters';
 import { customerResolver } from '../utils/saleAccounting';
-import { buildCustomerStatement } from '../utils/customerStatement';
+import { buildCustomerStatement, statementLines } from '../utils/customerStatement';
 import { debtPaymentEvents } from '../utils/debtPaymentReport';
 import { tashkentDate } from '../../server/expenseLogic';
 import { FileDown, Wallet, RotateCcw, Loader2, Printer, Trash2, X } from 'lucide-react';
@@ -75,6 +75,7 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
     [debts, movements, chosen?.key, chosen?.name, chosen?.phone, chosen?.currency, from, to]
   );
   const money = (n: number) => formatMoney(n, chosen?.currency || 'UZS');
+  const lines = useMemo(() => (statement ? statementLines(statement) : []), [statement]);
   // Har bir to'lovdan oldingi va keyingi umumiy qarz ("Nasiya to'lovlari" sahifasi bilan bir xil hisob).
   const paymentEvents = useMemo(
     () => (chosen ? debtPaymentEvents(debts, movements, () => true).filter((e) => e.customerKey === chosen.key) : []),
@@ -191,69 +192,76 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
             ))}
           </div>
 
-          <div className="space-y-3">
-            <h3 className="font-black text-sm text-stone-800">Nima olgan {from || to ? '(tanlangan davr)' : '(butun tarix)'}</h3>
-            {statement.days.slice().reverse().map((day) => (
-              <article key={day.day} className="bg-white border rounded-2xl overflow-hidden">
-                <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex justify-between items-center">
-                  <strong className="text-sm">{dayLabel(day.day)}</strong>
-                  <strong className="text-sm">{money(day.total)}</strong>
-                </div>
-                <div className="p-4 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="text-xs text-stone-500"><tr><th className="pb-2">Tovar</th><th className="pb-2">Soni</th><th className="pb-2">Narxi</th><th className="pb-2 text-right">Jami</th></tr></thead>
-                    <tbody className="divide-y">
-                      {day.purchases.flatMap((p, pi) =>
-                        p.items.length
-                          ? p.items.map((it, ii) => (
-                              <tr key={`${pi}-${ii}`}>
-                                <td className="py-2 pr-3 font-bold">
-                                  {it.name}
-                                  {ii === 0 && day.purchases.length > 1 && <span className="ml-2 text-[10px] font-normal text-stone-400">{timeLabel(p.time)}</span>}
-                                  {it.returnedQty > 0 && <span className="ml-2 inline-flex items-center gap-0.5 text-[11px] text-sky-700 font-bold"><RotateCcw className="w-3 h-3" />{it.returnedQty} ta qaytarilgan</span>}
-                                </td>
-                                <td className="pr-3 whitespace-nowrap">{it.quantity} ta</td>
-                                <td className="pr-3 whitespace-nowrap">{money(it.unitPrice)}</td>
-                                <td className="whitespace-nowrap font-bold text-right">{money(it.total)}</td>
-                              </tr>
-                            ))
-                          : [
-                              <tr key={`${pi}-n`}>
-                                <td colSpan={3} className="py-2 pr-3 text-stone-700 italic">{p.note}</td>
-                                <td className="whitespace-nowrap font-bold text-right">{money(p.amount)}</td>
-                              </tr>
-                            ]
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-            ))}
-            {!statement.days.length && <p className="bg-white border rounded-xl p-6 text-center text-sm text-stone-500">Bu davrda xarid yo'q.</p>}
-          </div>
-
+          {/* 1C uslubida: bitta jadval, vaqt tartibida — har bir sotuv ostida tovarlari, to'lovlar yashil qatorda. */}
           <div className="bg-white border rounded-2xl overflow-hidden">
-            <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2.5 flex justify-between">
-              <strong className="text-sm text-emerald-900">To'lovlar</strong>
-              <strong className="text-sm text-emerald-900">{money(statement.period.payments + statement.period.returns)}</strong>
+            <div className="px-4 py-2.5 border-b bg-stone-50 flex justify-between items-center">
+              <strong className="text-sm">Hisob {from || to ? '(tanlangan davr)' : '(butun tarix)'}</strong>
+              <span className="text-xs text-stone-500">Eng eskisi tepada</span>
             </div>
-            <div className="divide-y">
-              {[...statement.payments, ...statement.returns].sort((a, b) => b.date.localeCompare(a.date)).map((p, i) => (
-                <div key={i} className="px-4 py-2.5 text-sm flex flex-wrap justify-between gap-2">
-                  <span className="text-stone-600">
-                    {dateTimeLabel(p.date)} · {METHOD[p.method] || p.method}{p.employeeName ? ` · ${p.employeeName}` : ''}
-                    {(() => {
-                      const e = p.method === 'vazvrat' ? undefined : eventFor(p.date);
-                      // Bitta to'lov bir nechta nasiyaga bo'lingan bo'lsa, holat faqat birinchi qatorda.
-                      if (!e || shownEvents.has(e.id)) return null;
-                      shownEvents.add(e.id);
-                      return e ? <span className="block text-xs font-bold text-stone-800">Qarzi: {debtLabel(e.before)} → {debtLabel(e.after)}</span> : null;
-                    })()}
-                  </span>
-                  <strong className={p.method === 'vazvrat' ? 'text-sky-700' : 'text-emerald-700'}>−{money(p.amount)}</strong>
-                </div>
-              ))}
-              {!statement.payments.length && !statement.returns.length && <p className="px-4 py-4 text-sm text-stone-500">Bu davrda to'lov yo'q.</p>}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm border-collapse min-w-[560px]">
+                <thead>
+                  <tr className="bg-stone-100 text-xs text-stone-600">
+                    <th className="text-left px-3 py-2 border-b">Hujjat va olgan tovarlari</th>
+                    <th className="text-right px-3 py-2 border-b w-32">To'lov</th>
+                    <th className="text-right px-3 py-2 border-b w-32">Qarz</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l, li) => {
+                    const isPay = l.kind === 'pay' || l.kind === 'ret';
+                    const ev = l.kind === 'pay' ? eventFor(l.time) : undefined;
+                    const showEv = !!ev && !shownEvents.has(ev.id);
+                    if (ev && showEv) shownEvents.add(ev.id);
+                    return (
+                      <tr key={li} className={`align-top border-b ${l.kind === 'ret' ? 'bg-sky-50' : isPay ? 'bg-emerald-50' : ''}`}>
+                        <td className="px-3 py-2">
+                          <div className="flex flex-wrap items-baseline gap-x-2">
+                            <b className={l.kind === 'ret' ? 'text-sky-800' : isPay ? 'text-emerald-800' : 'text-stone-900'}>
+                              {l.kind === 'sale' ? 'Sotuv' : l.kind === 'note' ? 'Nasiya' : l.kind === 'pay' ? "Mijoz to'lovi" : 'Tovar qaytarildi'}
+                            </b>
+                            <span className="text-xs text-stone-500">{dateTimeLabel(l.time)}</span>
+                            {isPay && <span className="text-xs text-stone-600">· {METHOD[l.method || ''] || l.method}{l.employeeName ? ` · ${l.employeeName}` : ''}</span>}
+                          </div>
+                          {l.kind === 'sale' && (
+                            <div className="mt-1 space-y-0.5">
+                              {l.items.map((it, ii) => (
+                                <div key={ii} className="flex flex-wrap justify-between gap-x-3 pl-3 text-[13px] text-stone-700">
+                                  <span>
+                                    {it.name}
+                                    {it.returnedQty > 0 && <span className="ml-2 inline-flex items-center gap-0.5 text-[11px] text-sky-700 font-bold"><RotateCcw className="w-3 h-3" />{it.returnedQty} ta qaytarilgan</span>}
+                                  </span>
+                                  <span className="text-stone-500 whitespace-nowrap">{it.quantity} ta × {money(it.unitPrice)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {l.kind === 'note' && <div className="mt-1 pl-3 text-[13px] italic text-stone-700">{l.note}</div>}
+                          {showEv && ev && <div className="mt-1 pl-3 text-xs font-bold text-stone-700">Qarzi: {debtLabel(ev.before)} → {debtLabel(ev.after)}</div>}
+                        </td>
+                        <td className="px-3 py-2 text-right font-bold whitespace-nowrap text-emerald-700">{l.pay ? money(l.pay) : ''}</td>
+                        <td className="px-3 py-2 text-right font-bold whitespace-nowrap">{l.debt ? money(l.debt) : ''}</td>
+                      </tr>
+                    );
+                  })}
+                  {!lines.length && <tr><td colSpan={3} className="px-4 py-6 text-center text-stone-500">Bu davrda xarid ham, to'lov ham yo'q.</td></tr>}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-stone-100 font-black">
+                    <td className="px-3 py-2">Jami</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap text-emerald-700">{money(lines.reduce((t, l) => t + (l.pay || 0), 0))}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap">{money(lines.reduce((t, l) => t + (l.debt || 0), 0))}</td>
+                  </tr>
+                  <tr className={statement.currentDebt > 0 ? 'bg-red-50' : 'bg-emerald-50'}>
+                    <td className={`px-3 py-3 font-black ${statement.currentDebt > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                      {statement.currentDebt > 0 ? 'Hozirgi qarzi' : statement.credit > 0 ? 'Haqqi bor (keyingi nasiyadan ayriladi)' : 'Hozirgi holat'}
+                    </td>
+                    <td colSpan={2} className={`px-3 py-3 text-center text-lg font-black ${statement.currentDebt > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                      {statement.currentDebt > 0 ? money(statement.currentDebt) : statement.credit > 0 ? money(statement.credit) : "Qarzi yo'q"}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </div>
         </div>
