@@ -32,9 +32,22 @@ export function mergeBrowserSnapshot(base: any, local: any, remote: any) {
       };
       const bc = counts(b.paymentHistory), lc = counts(l.paymentHistory), rc = counts(r.paymentHistory);
       let shared = 0;
+      const extra = new Map<string, number>();
       for (const [id, count] of lc) {
         const overlap = Math.max(0, Math.min(count - (bc.get(id) || 0), (rc.get(id) || 0) - (bc.get(id) || 0)));
         shared += overlap * (Number(JSON.parse(id).amount) || 0);
+        if (overlap) extra.set(id, overlap);
+      }
+      // Bir xil to'lov ikkala nusxada ham bor: summa bir marta sanaladi, tarixda ham bir marta qolsin
+      // (aks holda PDF, "Nasiya to'lovlari" va kassa uni ikki marta ko'rsatadi).
+      if (extra.size && Array.isArray(entry.paymentHistory)) {
+        (entry as any).paymentHistory = (entry.paymentHistory as any[]).filter((p: any) => {
+          const id = JSON.stringify(p);
+          const left = extra.get(id) || 0;
+          if (!left) return true;
+          extra.set(id, left - 1);
+          return false;
+        });
       }
       if (shared) {
         entry.paidAmount = Math.max(0, entry.paidAmount - shared);

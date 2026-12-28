@@ -1,5 +1,5 @@
 import type { Currency, DebtRecord, StockMovement } from '../types';
-import { customerDebtHistory, mergeLedgerPayments, LedgerPayment } from './saleAccounting';
+import { customerCreditBalance, customerDebtHistory, mergeLedgerPayments, LedgerPayment } from './saleAccounting';
 import { currencyOf, roundMoney } from './money';
 import { tashkentDate } from '../../server/expenseLogic';
 
@@ -25,6 +25,8 @@ export interface CustomerStatement {
   period: { purchases: number; payments: number; returns: number };
   /** Hozirgi umumiy qarz (davrdan qat'i nazar). */
   currentDebt: number;
+  /** Mijozning ishlatilmagan haqqi (qarzidan ortiq to'lagani), keyingi nasiyadan ayriladi. */
+  credit: number;
 }
 
 const inRange = (iso: string, from: string, to: string) => {
@@ -77,6 +79,7 @@ export function buildCustomerStatement(
     payments,
     returns,
     period: { purchases: sum(days.map((d) => ({ amount: d.total }))), payments: sum(payments), returns: sum(returns) },
-    currentDebt
+    currentDebt,
+    credit: customerCreditBalance(debts, name, phone, currency)
   };
 }

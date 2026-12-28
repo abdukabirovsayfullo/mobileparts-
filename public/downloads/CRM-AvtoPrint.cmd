@@ -10,11 +10,7 @@ if not defined CRM_CHROME_EXE (
  exit /b 1
 )
 powershell -NoProfile -Command "$p=Get-CimInstance Win32_Printer | Where-Object Default; if (!$p -or $p.Name -notmatch 'XP[- _]?80') { Write-Host 'Windows asosiy printerini Xprinter XP-80 qilib tanlang.'; exit 1 }; Write-Host ('Printer: '+$p.Name)"
-if errorlevel 1 (
- start "" ms-settings:printers
- pause
- exit /b 1
-)
+rem Internetsiz CRM yorlig'i bilan bir xil: printer XP-80 bo'lmasa ham CRM ochiladi, faqat ogohlantiriladi.
 rem Shu profil bilan oldin ochilgan Chrome yopiladi: aks holda yangi bayroqlar (--kiosk-printing) qabul qilinmaydi.
 powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*BeelineCRM-AutoPrint*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
 timeout /t 2 /nobreak >nul

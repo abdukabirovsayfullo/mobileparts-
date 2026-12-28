@@ -71,16 +71,23 @@ internal static class OfflineSetup
 
     private static void CreateDesktopShortcut()
     {
+        CreateShortcut("Mobile Parts CRM.lnk", "\"offline-device.mjs\"");
+        // Online (VPS) CRM ham xuddi shu avtomatik chek rejimida ochiladi.
+        CreateShortcut("Mobile Parts CRM Online.lnk", "\"offline-device.mjs\" online");
+    }
+
+    private static void CreateShortcut(string fileName, string arguments)
+    {
         string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MobilePartsCRM");
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         try
         {
-            dynamic shortcut = shell.CreateShortcut(Path.Combine(desktop, "Mobile Parts CRM.lnk"));
+            dynamic shortcut = shell.CreateShortcut(Path.Combine(desktop, fileName));
             try
             {
                 shortcut.TargetPath = Path.Combine(target, "node.exe");
-                shortcut.Arguments = "\"offline-device.mjs\"";
+                shortcut.Arguments = arguments;
                 shortcut.WorkingDirectory = target;
                 shortcut.WindowStyle = 7;
                 shortcut.Save();

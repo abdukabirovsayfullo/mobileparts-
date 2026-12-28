@@ -21,7 +21,7 @@ import type { AuthUser, CashExpense, CashExpenseCategory, CashShift, Currency, C
 import { currencyOf, roundMoney } from '../src/utils/money';
 import { applyRefundToDebts, isWithinWorkerWindow, normalizeName, refundAmount, returnableQuantity, returnedQuantity, sameCustomer } from './returnLogic';
 import { tashkentDate } from './expenseLogic';
-import { applyCustomerCredit, customerCreditBalance, customerDebtTotal, customerNetBalance, customerLedger, CustomerLedger, customerResolver, firstNameToken, makeCustomerCredit, planCustomerPayment, saleAccounting, sameCustomerDebts } from '../src/utils/saleAccounting';
+import { applyCustomerCredit, customerCreditBalance, customerDebtTotal, customerNetBalance, customerLedger, CustomerLedger, customerResolver, dedupeDebtPaymentHistory, firstNameToken, makeCustomerCredit, planCustomerPayment, saleAccounting, sameCustomerDebts } from '../src/utils/saleAccounting';
 import { normalizeSearchText } from '../src/utils/customerSearch';
 
 export class OwnerApprovalRequiredError extends Error {
@@ -132,7 +132,7 @@ const removeDemoMovements = (items: StockMovement[]) => items.filter(item => !DE
 // Bekor qilingan nasiya doim yopiq: eski sinxron birlashtirish qoldiqni qayta tiklab yuborgan yozuvlar ham tuzaladi.
 const closeCancelledDebt = (item: DebtRecord): DebtRecord =>
   item.cancelledAt && (item.status !== 'yopildi' || item.remainingAmount !== 0) ? { ...item, status: 'yopildi', remainingAmount: 0 } : item;
-const removeDemoDebts = (items: DebtRecord[]) => items.filter(item => !DEMO_DEBT_IDS.has(item.id)).map(closeCancelledDebt);
+const removeDemoDebts = (items: DebtRecord[]) => items.filter(item => !DEMO_DEBT_IDS.has(item.id)).map(closeCancelledDebt).map(dedupeDebtPaymentHistory);
 const removeDemoSupplierDebts = (items: SupplierDebtRecord[]) => items.filter(item => !DEMO_SUPPLIER_DEBT_IDS.has(item.id));
 
 class DataStore {

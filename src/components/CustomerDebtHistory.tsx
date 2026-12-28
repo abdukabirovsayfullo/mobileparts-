@@ -139,6 +139,7 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
               <p className="text-sm text-stone-300">{chosen.phone || 'Telefon kiritilmagan'} · {chosen.currency === 'USD' ? 'Dollar' : "So'm"}</p>
               <p className="mt-3 text-xs text-stone-300">Umumiy qarz</p>
               <strong className={`text-3xl ${statement.currentDebt > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>{statement.currentDebt > 0 ? money(statement.currentDebt) : "Qarzi yo'q"}</strong>
+              {statement.credit > 0 && <p className="mt-1 text-sm font-bold text-emerald-300">Haqqi bor: {money(statement.credit)} — keyingi nasiyadan ayriladi</p>}
             </div>
             <div className="flex flex-col items-end gap-2">
               {onRequestPayment && statement.currentDebt > 0 && (

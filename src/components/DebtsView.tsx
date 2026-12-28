@@ -8,7 +8,7 @@ import { downloadDebtStatementPdf, printDebtStatement } from '../utils/debtState
 import { DebtStatementParams, toLocalDay } from '../utils/debtStatementReceipt';
 import { STORE_INFO } from '../data/initialData';
 import { normalizeSearchText } from '../utils/customerSearch';
-import { activeCustomerDebtReport, customerCreditBalance, customerDebtTotal, debtOverdueDays, groupDebtsByCustomer, restoreDebt } from '../utils/saleAccounting';
+import { activeCustomerDebtReport, customerCreditBalance, makeCreditCorrection, customerDebtTotal, debtOverdueDays, groupDebtsByCustomer, restoreDebt } from '../utils/saleAccounting';
 import { currencyOf, sumByCurrency } from '../utils/money';
 import { formatMoney, formatDate, downloadCSV } from '../utils/formatters';
 import { 
@@ -60,6 +60,10 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
   onOpenPayments
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  // Rahbar tuzatishi: kassaga tegmasdan mijozga haqqi yozish.
+  const [creditOpen, setCreditOpen] = useState(false);
+  const [creditForm, setCreditForm] = useState({ name: '', phone: '', amount: '', reason: '' });
+  const [creditError, setCreditError] = useState('');
   const [statusFilter, setStatusFilter] = useState<'barchasi' | 'faol' | 'yopildi'>('faol');
   const [sortBy, setSortBy] = useState<'muddat' | 'summa' | 'yangi'>('muddat');
   // Asosiy ko'rinish — Mijoz tarixi (nima olgan, to'lovlar); jami qarz va to'lov paneli ham bor.
@@ -278,6 +282,35 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
     ]);
   };
 
+  const creditCustomers = useMemo(() => {
+    const seen = new Map<string, { name: string; phone: string }>();
+    for (const d of [...debts].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+      const key = d.customerName.trim().toLowerCase();
+      if (!key || key.includes('mijozi') || d.cancelledAt) continue;
+      if (!seen.has(key)) seen.set(key, { name: d.customerName.trim(), phone: d.customerPhone || '' });
+      else if (!seen.get(key)!.phone && d.customerPhone) seen.get(key)!.phone = d.customerPhone;
+    }
+    return [...seen.values()];
+  }, [debts]);
+
+  const pickCreditCustomer = (name: string) => {
+    const hit = creditCustomers.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
+    setCreditForm((f) => ({ ...f, name, phone: hit ? hit.phone : f.phone }));
+  };
+
+  const submitCredit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = Number(creditForm.amount);
+    const known = creditCustomers.find((c) => c.name.toLowerCase() === creditForm.name.trim().toLowerCase());
+    if (!known) { setCreditError("Mijozni ro'yxatdan tanlang (nasiyasi bor mijoz bo'lishi kerak)."); return; }
+    if (!(amount > 0)) { setCreditError('Summani kiriting.'); return; }
+    if (creditForm.reason.trim().length < 5) { setCreditError('Sababini yozing — keyin tarixda ko‘rinadi.'); return; }
+    if (!window.confirm(`${known.name} ga ${formatMoney(amount)} haqqi yoziladi.\nKassaga pul qo'shilmaydi.\nDavom etilsinmi?`)) return;
+    const now = new Date().toISOString();
+    onAddNewDebt(makeCreditCorrection({ id: `credit-fix-${Date.now()}`, customerName: known.name, customerPhone: creditForm.phone.trim() || known.phone, currency: 'UZS', amount, reason: creditForm.reason, nowIso: now, actor: { name: currentUserName } }));
+    setCreditOpen(false);
+  };
+
   const handleCreateManualDebt = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDebtData.customerName.trim() || newDebtData.totalDebt <= 0) {
@@ -364,6 +397,43 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
           </div>
         </div>
       </div>
+
+      {creditOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setCreditOpen(false)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={submitCredit} className="w-full max-w-md bg-white rounded-2xl p-5 space-y-3">
+            <h3 className="text-lg font-black text-stone-900">Mijozga haqqi yozish (tuzatish)</h3>
+            <p className="text-xs text-stone-600">Mijoz ortiqcha to'lagan, lekin CRM uni hisobga olmagan bo'lsa ishlatiladi. <b>Kassaga pul qo'shilmaydi</b> — pul allaqachon kassada. Haqqi mijozning keyingi nasiyasidan avtomatik ayriladi.</p>
+            <label className="block text-xs font-bold text-stone-600">Mijoz
+              <input list="credit-customers" value={creditForm.name} onChange={(e) => pickCreditCustomer(e.target.value)} placeholder="Ismini yozing va ro'yxatdan tanlang"
+                className="mt-1 w-full h-11 rounded-xl border-2 border-stone-200 px-3 text-base font-semibold" />
+              <datalist id="credit-customers">{creditCustomers.map((c) => <option key={c.name + c.phone} value={c.name}>{c.phone}</option>)}</datalist>
+            </label>
+            <label className="block text-xs font-bold text-stone-600">Telefon
+              <input value={creditForm.phone} onChange={(e) => setCreditForm({ ...creditForm, phone: e.target.value })} className="mt-1 w-full h-11 rounded-xl border-2 border-stone-200 px-3 text-base" />
+            </label>
+            <label className="block text-xs font-bold text-stone-600">Haqqi summasi (so'm)
+              <input inputMode="numeric" value={creditForm.amount} onChange={(e) => setCreditForm({ ...creditForm, amount: e.target.value.replace(/\D/g, '') })} placeholder="100000"
+                className="mt-1 w-full h-11 rounded-xl border-2 border-stone-200 px-3 text-lg font-black" />
+            </label>
+            <label className="block text-xs font-bold text-stone-600">Sababi (majburiy)
+              <input value={creditForm.reason} onChange={(e) => setCreditForm({ ...creditForm, reason: e.target.value })} placeholder="Masalan: 27.12 da 220 000 qarzga 320 000 berdi"
+                className="mt-1 w-full h-11 rounded-xl border-2 border-stone-200 px-3 text-sm" />
+            </label>
+            {creditError && <p className="text-sm font-bold text-rose-700">{creditError}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setCreditOpen(false)} className="h-12 rounded-xl border-2 border-stone-200 font-bold">Bekor</button>
+              <button type="submit" className="h-12 rounded-xl bg-emerald-600 text-white font-black">Haqqini yozish</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {onUpdateDebt && (
+        <div className="flex justify-end">
+          <button type="button" onClick={() => { setCreditError(''); setCreditForm({ name: '', phone: '', amount: '', reason: '' }); setCreditOpen(true); }}
+            className="rounded-xl border-2 border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-800">+ Mijozga haqqi yozish (tuzatish)</button>
+        </div>
+      )}
 
       {customerCredits.length > 0 && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm">

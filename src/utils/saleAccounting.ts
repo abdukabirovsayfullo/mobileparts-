@@ -69,6 +69,34 @@ export function customerCreditBalance(debts: DebtRecord[], name: string, phone?:
   return Math.max(0, roundMoney(credit - used, currency));
 }
 
+/**
+ * Rahbar tuzatishi: mijozning yo'qolgan haqqini qo'lda yozish (masalan, ortiqcha to'lovi eski versiyada
+ * hisobga olinmagan). Pul allaqachon kassada bo'lgani uchun to'lov tarixi bo'sh — kassa va hisobotlarga qo'shilmaydi.
+ */
+export function makeCreditCorrection(input: {
+  id: string; customerName: string; customerPhone?: string; currency: Currency; amount: number;
+  reason: string; nowIso: string; actor?: { id?: string; name?: string };
+}): DebtRecord {
+  const amount = roundMoney(input.amount, input.currency);
+  return {
+    id: input.id,
+    kind: 'avans',
+    movementId: `manual-avans-${input.id}`,
+    ...(input.currency === 'USD' ? { currency: 'USD' as const } : {}),
+    customerName: input.customerName.trim(),
+    customerPhone: input.customerPhone || '',
+    totalDebt: amount,
+    paidAmount: amount,
+    remainingAmount: 0,
+    dueDate: '',
+    createdAt: input.nowIso,
+    status: 'yopildi',
+    notes: `Haqqi tuzatish (kassaga qo'shilmaydi): ${input.reason.trim()}`,
+    createdByName: input.actor?.name,
+    paymentHistory: []
+  };
+}
+
 /** Qarzdan ortiq to'lov: mijoz haqqi sifatida saqlanadigan avans yozuvi (pul kassaga shu yozuv orqali kiradi). */
 export function makeCustomerCredit(input: {
   id: string; customerName: string; customerPhone?: string; currency: Currency; amount: number;
@@ -532,4 +560,25 @@ export function customerLedger(debts: DebtRecord[], movements: StockMovement[], 
     returned: roundMoney(returned, currency),
     remaining: roundMoney(remaining, currency)
   };
+}
+
+/**
+ * Sinxronlash xatosidan qolgan takroriy to'lov yozuvlarini olib tashlaydi: tarixdagi summa to'langan
+ * summadan oshsa, aynan bir xil (vaqti, summasi, turi, xodimi) yozuvlar ortiqchasi o'chiriladi.
+ * paidAmount o'zgarmaydi — u to'g'ri hisoblangan, faqat tarix ikki marta ko'rsatilgan.
+ */
+export function dedupeDebtPaymentHistory<T extends DebtRecord>(debt: T): T {
+  const history = debt.paymentHistory || [];
+  const total = () => history.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  if (history.length < 2 || total() <= debt.paidAmount + 0.001) return debt;
+  const kept: typeof history = [];
+  const seen = new Set<string>();
+  let excess = roundMoney(total() - debt.paidAmount, currencyOf(debt));
+  for (const p of history) {
+    const key = JSON.stringify([p.date, p.amount, p.method, p.employeeId || '', p.employeeName || '']);
+    if (seen.has(key) && excess >= p.amount - 0.001) { excess = roundMoney(excess - p.amount, currencyOf(debt)); continue; }
+    seen.add(key);
+    kept.push(p);
+  }
+  return kept.length === history.length ? debt : { ...debt, paymentHistory: kept };
 }
