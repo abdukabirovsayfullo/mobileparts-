@@ -8,6 +8,8 @@ const source = path.dirname(fileURLToPath(import.meta.url));
 const target = path.join(process.env.LOCALAPPDATA, 'MobilePartsCRM');
 const data = path.join(target, 'data');
 const url = 'http://127.0.0.1:3318';
+// Online (VPS) CRM: xuddi shu Chrome avtomatik chek rejimida ochiladi (CRM-AvtoPrint.cmd bilan bir xil profil).
+const onlineUrl = 'https://77-81-138-243.sslip.io/';
 
 async function install() {
   const updating = fs.existsSync(data);
@@ -55,10 +57,11 @@ async function install() {
       '-NoProfile', '-Command', "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath('DesktopDirectory')"
     ], { encoding: 'utf8', windowsHide: true }).trim();
     const escapeCmd = text => text.replaceAll('%', '%%');
-    fs.writeFileSync(path.join(desktop, 'Mobile Parts CRM.cmd'),
-      `@echo off\r\nchcp 65001 >nul\r\n"${escapeCmd(path.join(target, 'node.exe'))}" "${escapeCmd(path.join(target, 'offline-device.mjs'))}"\r\nif errorlevel 1 pause\r\n`);
+    const launcher = (args) => `@echo off\r\nchcp 65001 >nul\r\n"${escapeCmd(path.join(target, 'node.exe'))}" "${escapeCmd(path.join(target, 'offline-device.mjs'))}"${args}\r\nif errorlevel 1 pause\r\n`;
+    fs.writeFileSync(path.join(desktop, 'Mobile Parts CRM.cmd'), launcher(''));
+    fs.writeFileSync(path.join(desktop, 'Mobile Parts CRM Online.cmd'), launcher(' online'));
   }
-  console.log('CRM fayllari tayyor. Ish stolida Mobile Parts CRM yorlig‘i bor.');
+  console.log('CRM fayllari tayyor. Ish stolida ikkita yorliq bor: "Mobile Parts CRM" (internetsiz) va "Mobile Parts CRM Online" (VPS). Ikkalasi ham chekni XP-80 ga tasdiqsiz chiqaradi.');
   if (wasRunning) {
     const input = readline.createInterface({ input: process.stdin, output: process.stdout });
     await input.question('Yangilanish ishlashi uchun Windowsni qayta yuklang. Davom etish uchun Enter bosing.');
@@ -88,19 +91,26 @@ async function open() {
     }
   }
   if (!(await running())) throw new Error('CRM ishga tushmadi. %LOCALAPPDATA%\\MobilePartsCRM\\crm.log faylini tekshiring.');
-  // XP-80 ga tasdiqsiz chek: Chrome alohida profil bilan --kiosk-printing rejimida ochiladi
-  // (CRM-AvtoPrint.cmd bilan bir xil, lekin mahalliy CRM manzili). Chrome yo'q bo'lsa — oddiy brauzer.
+  openPrintWindow(url, 'BeelineCRM-OfflinePrint');
+}
+
+/**
+ * XP-80 ga tasdiqsiz chek: Chrome alohida profil bilan --kiosk-printing rejimida ochiladi.
+ * Internetsiz (mahalliy) va online (VPS) CRM bir xil yo'l bilan ochiladi — chek ikkalasida ham bir xil chiqadi.
+ * Chrome yo'q bo'lsa — oddiy brauzer (chek printer oynasi orqali).
+ */
+function openPrintWindow(address, profileName) {
   const chrome = chromePath();
   if (!chrome) {
     console.log('Google Chrome topilmadi: CRM oddiy brauzerda ochiladi, chek printer oynasi orqali chiqadi.');
-    spawn('explorer.exe', [url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawn('explorer.exe', [address], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     return;
   }
-  const profile = path.join(process.env.LOCALAPPDATA, 'BeelineCRM-OfflinePrint');
+  const profile = path.join(process.env.LOCALAPPDATA, profileName);
   stopChrome(profile);
   spawn(chrome, [
     `--user-data-dir=${profile}`, '--kiosk-printing', '--disable-print-preview',
-    '--no-first-run', '--no-default-browser-check', `--app=${url}`
+    '--no-first-run', '--no-default-browser-check', `--app=${address}`
   ], { detached: true, stdio: 'ignore' }).unref();
   console.log('CRM avtomatik chek rejimida ochildi. Windows asosiy printeri XP-80, qog\'oz 80 mm bo\'lsin.');
 }
@@ -120,7 +130,8 @@ function stopChrome(profile) {
 }
 
 try {
-  if (process.argv[2] !== 'install' || await install()) await open();
+  if (process.argv[2] === 'online') openPrintWindow(onlineUrl, 'BeelineCRM-AutoPrint');
+  else if (process.argv[2] !== 'install' || await install()) await open();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

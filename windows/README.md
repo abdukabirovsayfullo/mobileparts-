@@ -15,4 +15,4 @@ Avtomatik rejimda faqat CRM uchun ushbu oynadan foydalaning: undagi chop etish s
 
 "Mobile Parts CRM" yorlig'i (Install-CRM.cmd yaratadi) mahalliy CRMni (`127.0.0.1:3318`) Chrome'da xuddi shu `--kiosk-printing` rejimida, alohida `BeelineCRM-OfflinePrint` profili bilan ochadi. Internet bo'lmasa ham chek XP-80 ga tasdiqsiz chiqadi. Chrome o'rnatilmagan bo'lsa, CRM oddiy brauzerda ochiladi va chek printer oynasi orqali chiqadi.
 
-CRM-AvtoPrint.cmd faqat VPS'dagi CRMni ochadi. Mahalliy CRM o'rnatilgan kompyuterda savdoni "Mobile Parts CRM" yorlig'idan qiling.
+Install-CRM.cmd ish stoliga yana bitta yorliq qo'yadi: "Mobile Parts CRM Online". U VPS'dagi online CRMni xuddi shu `--kiosk-printing` rejimida (`BeelineCRM-AutoPrint` profili, CRM-AvtoPrint.cmd bilan bir xil) ochadi. Shunday qilib online va internetsiz CRM chekni bir xil — tasdiqsiz — chiqaradi. Alohida CRM-AvtoPrint.cmd yuklash shart emas.
