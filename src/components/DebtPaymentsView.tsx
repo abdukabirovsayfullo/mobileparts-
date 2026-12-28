@@ -16,7 +16,7 @@ const hm = (iso: string) => new Date(iso).toLocaleTimeString('uz-UZ', { timeZone
 /** Qarz holati: musbat — qarz (qizil), 0 — yopilgan (yashil), manfiy — mijozning haqqi (yashil). */
 function DebtState({ value, currency }: { value: number; currency: Currency }) {
   if (value > 0) return <span className="font-black text-red-600">{formatMoney(value, currency)}</span>;
-  if (value === 0) return <span className="font-black text-emerald-700">0 — yopildi</span>;
+  if (value === 0) return <span className="font-black text-emerald-700">Yopildi</span>;
   return <span className="font-black text-emerald-700">Haqqi {formatMoney(-value, currency)}</span>;
 }
 
@@ -92,35 +92,49 @@ export function DebtPaymentsView({ debts, movements, storeName }: { debts: DebtR
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-        <div className="hidden md:grid grid-cols-[4.5rem_1.4fr_1fr_1.2fr_1fr_1.3fr] gap-3 px-4 py-3 bg-stone-100 text-xs font-black text-stone-600 uppercase">
-          <span>Vaqt</span><span>Mijoz</span><span>To'lovdan oldin qarzi</span><span>To'ladi</span><span>To'lovdan keyin qarzi</span><span>Qaysi nasiyaga</span>
-        </div>
-        <div className="divide-y divide-stone-100">
-          {events.map(e => (
-            <div key={e.id} className={`grid grid-cols-2 md:grid-cols-[4.5rem_1.4fr_1fr_1.2fr_1fr_1.3fr] gap-x-3 gap-y-2 px-4 py-3 text-sm ${e.duplicateOf ? 'bg-amber-50' : ''}`}>
-              <div className="font-bold text-stone-500 md:order-none">{hm(e.date)}</div>
-              <div className="col-span-2 md:col-span-1 -order-1 md:order-none">
-                <div className="font-black text-stone-900">{e.name}</div>
-                <div className="text-xs text-stone-500">{e.phone}</div>
-                {e.duplicateOf && <div className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-amber-800"><AlertTriangle className="w-3.5 h-3.5" /> Ikki marta yozilgan bo'lishi mumkin</div>}
-              </div>
-              <div><div className="md:hidden text-[11px] text-stone-500">To'lovdan oldin</div><DebtState value={e.before} currency={e.currency} />{e.atSale && <div className="text-[11px] text-stone-500">yangi xarid bilan</div>}</div>
-              <div>
-                <div className="md:hidden text-[11px] text-stone-500">To'ladi</div>
-                <div className="font-black text-emerald-700 text-base">−{formatMoney(e.amount, e.currency)}</div>
-                <div className="text-xs text-stone-500">{methodText(e)}{e.atSale ? ' · xarid paytida' : ''}{e.employees.length ? ` · ${e.employees.join(', ')}` : ''}</div>
-              </div>
-              <div><div className="md:hidden text-[11px] text-stone-500">To'lovdan keyin</div><DebtState value={e.after} currency={e.currency} /></div>
-              <div className="col-span-2 md:col-span-1 text-xs text-stone-600 space-y-0.5">
-                {e.parts.map(p => (
-                  <div key={p.debtId} className="flex justify-between gap-2"><span className="truncate">{p.label}</span><span className="whitespace-nowrap">{formatMoney(p.amount, e.currency)}{p.label.startsWith("Ortiqcha") ? '' : p.remainingAfter > 0 ? ` · qoldi ${formatMoney(p.remainingAfter, e.currency)}` : ' · yopildi'}</span></div>
-                ))}
-              </div>
-            </div>
-          ))}
-          {!events.length && <p className="p-8 text-center text-stone-500">{date === today ? "Bugun hali nasiya to'lovi yozilmagan." : "Bu kunda nasiya to'lovi yozilmagan."}</p>}
-        </div>
+      {/* 1C uslubida ixcham jadval: har bir to'lov bitta qator. */}
+      <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+        <table className="w-full min-w-[640px] text-sm border-collapse">
+          <thead>
+            <tr className="bg-stone-100 text-xs text-stone-600">
+              <th className="text-left px-3 py-2 border-b w-16">Vaqt</th>
+              <th className="text-left px-3 py-2 border-b">Mijoz</th>
+              <th className="text-right px-3 py-2 border-b w-40">Oldin qarzi</th>
+              <th className="text-right px-3 py-2 border-b w-44">To'ladi</th>
+              <th className="text-right px-3 py-2 border-b w-40">Qolgan qarzi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map(e => (
+              <tr key={e.id} className={`border-b align-top ${e.duplicateOf ? 'bg-amber-50' : 'hover:bg-stone-50'}`}>
+                <td className="px-3 py-2 font-bold text-stone-500">{hm(e.date)}</td>
+                <td className="px-3 py-2">
+                  <div className="font-bold text-stone-900">{e.name} <span className="font-normal text-xs text-stone-500">{e.phone}</span></div>
+                  {e.duplicateOf && <div className="inline-flex items-center gap-1 text-xs font-bold text-amber-800"><AlertTriangle className="w-3.5 h-3.5" /> Ikki marta yozilgan bo'lishi mumkin</div>}
+                </td>
+                <td className="px-3 py-2 text-right whitespace-nowrap"><DebtState value={e.before} currency={e.currency} /></td>
+                <td className="px-3 py-2 text-right whitespace-nowrap">
+                  <div className="font-black text-emerald-700">{formatMoney(e.amount, e.currency)}</div>
+                  <div className="text-[11px] text-stone-500">{methodText(e)}{e.atSale ? ' · xarid paytida' : ''}</div>
+                </td>
+                <td className="px-3 py-2 text-right whitespace-nowrap"><DebtState value={e.after} currency={e.currency} /></td>
+              </tr>
+            ))}
+            {!events.length && <tr><td colSpan={5} className="p-8 text-center text-stone-500">{date === today ? "Bugun hali nasiya to'lovi yozilmagan." : "Bu kunda nasiya to'lovi yozilmagan."}</td></tr>}
+          </tbody>
+          {events.length > 0 && (
+            <tfoot>
+              <tr className="bg-stone-100 font-black">
+                <td className="px-3 py-2" colSpan={3}>Jami · {events.length} ta to'lov</td>
+                <td className="px-3 py-2 text-right whitespace-nowrap text-emerald-700">
+                  {formatMoney(events.filter(e => e.currency !== 'USD').reduce((t, e) => t + e.amount, 0))}
+                  {events.some(e => e.currency === 'USD') && <div>{formatMoney(events.filter(e => e.currency === 'USD').reduce((t, e) => t + e.amount, 0), 'USD')}</div>}
+                </td>
+                <td />
+              </tr>
+            </tfoot>
+          )}
+        </table>
       </div>
       <p className="text-xs text-stone-500">Tovar qaytarish va mijoz haqqini yangi nasiyaga o'tkazish pul to'lovi emas — bu ro'yxatga kirmaydi. Bekor qilingan nasiyalar hisobga olinmaydi.</p>
     </div>
