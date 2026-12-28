@@ -68,6 +68,8 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
   const [sortBy, setSortBy] = useState<'muddat' | 'summa' | 'yangi'>('muddat');
   // Asosiy ko'rinish — Mijoz tarixi (nima olgan, to'lovlar); jami qarz va to'lov paneli ham bor.
   const [viewMode, setViewMode] = useState<'qarzlar' | 'mijozlar' | 'davr' | 'tarix'>('tarix');
+  // Mijoz tarixida bitta mijoz ochilgan: sahifada faqat shu mijoz paneli qoladi.
+  const [customerFocus, setCustomerFocus] = useState(false);
   
   // Payment modal state
   const [paymentModalDebt, setPaymentModalDebt] = useState<DebtRecord | null>(null);
@@ -353,6 +355,8 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
 
   return (
     <div className="space-y-6 pb-16">
+      {/* Mijoz ochilganda faqat uning hisobi ko'rinadi — boshqa panellar yashiriladi. */}
+      {!customerFocus && (<>
       {/* Top Metrics Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
         <div className="col-span-2 sm:col-span-1 bg-white rounded-2xl border border-stone-200 p-3 sm:p-5 shadow-xs">
@@ -592,6 +596,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
           )}
         </div>
       )}
+      </>)}
       {viewMode === 'tarix' && (
         <CustomerDebtHistory
           debts={debts}
@@ -601,10 +606,11 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
           onRequestPayment={onAddCustomerPayment ? (c) => setPaymentPanel({ initial: c }) : undefined}
           onPrintReminder={(c) => void printDebtReminder({ store: storeInfo ?? STORE_INFO, customerName: c.name, customerPhone: c.phone, currency: c.currency, totalDebt: c.totalDebt })}
           onPurgeCustomer={onPurgeCustomer}
+          onFocusChange={setCustomerFocus}
         />
       )}
 
-      {onOpenPayments && (
+      {onOpenPayments && !customerFocus && (
         <button type="button" onClick={onOpenPayments} className="w-full flex items-center justify-between gap-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 p-4 text-left">
           <span><b className="block text-emerald-900">Nasiya to'lovlari — kunlik hisobot</b><span className="text-sm text-emerald-800">Kim qancha to'ladi, to'lovdan oldin va keyin qancha qarzi bor</span></span>
           <span className="font-black text-emerald-700">Ochish →</span>

@@ -83,3 +83,33 @@ export function buildCustomerStatement(
     credit: customerCreditBalance(debts, name, phone, currency)
   };
 }
+
+/** "1C" uslubidagi qator: sotuv (tovarlari bilan), qo'lda nasiya, to'lov yoki qaytarish — vaqt tartibida. */
+export interface StatementLine {
+  time: string;
+  kind: 'sale' | 'note' | 'pay' | 'ret';
+  items: StatementItem[];
+  note?: string;
+  method?: string;
+  employeeName?: string;
+  /** To'lov ustuni (to'lov yoki qaytarish). */
+  pay?: number;
+  /** Qarz ustuni (nasiyaga olingan summa). */
+  debt?: number;
+}
+
+/** PDF va ekran uchun bitta jadval: eng eskisi birinchi; bir vaqtda sotuv to'lovdan oldin. */
+export function statementLines(s: CustomerStatement): StatementLine[] {
+  const lines: StatementLine[] = [];
+  for (const day of s.days) {
+    for (const p of day.purchases) {
+      lines.push(p.items.length
+        ? { time: p.time, kind: 'sale', items: p.items, debt: p.amount }
+        : { time: p.time, kind: 'note', items: [], note: p.note || "Qo'lda yozilgan nasiya", debt: p.amount });
+    }
+  }
+  for (const p of s.payments) lines.push({ time: p.date, kind: 'pay', items: [], method: p.method, employeeName: p.employeeName, pay: p.amount });
+  for (const p of s.returns) lines.push({ time: p.date, kind: 'ret', items: [], method: p.method, employeeName: p.employeeName, pay: p.amount });
+  const rank = (l: StatementLine) => (l.kind === 'sale' || l.kind === 'note' ? 0 : 1);
+  return lines.sort((a, b) => a.time.localeCompare(b.time) || rank(a) - rank(b));
+}
