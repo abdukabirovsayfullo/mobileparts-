@@ -56,6 +56,17 @@ export function OfflineDevicePanel({ local }: { local: boolean }) {
   }
 
   return (
+    <>
+    <section className="mb-4 space-y-2 rounded-xl border border-stone-200 bg-white p-4 text-sm">
+      <h2 className="font-black">Online CRM: avtomatik chek (XP-80)</h2>
+      <p className="text-stone-600">Internetsiz CRM o‘rnatilmagan kompyuter uchun. Bu yorliq online CRMni ochadi va chekni printerga tasdiqsiz chiqaradi — internetsiz CRM bilan bir xil.</p>
+      <ol className="list-decimal pl-5 text-xs text-stone-600 space-y-0.5">
+        <li>Windows sozlamalarida Xprinter XP-80 ni asosiy printer qiling (qog‘oz 80 mm).</li>
+        <li>Faylni yuklab, ish stoliga qo‘ying va ikki marta bosing.</li>
+        <li>Savdoni shu ochilgan oynada qiling. Oddiy Chrome’da chek oldidan printer oynasi chiqadi.</li>
+      </ol>
+      <a href="/downloads/CRM-AvtoPrint.cmd" download="CRM-AvtoPrint.cmd" className="inline-block rounded-lg bg-stone-900 px-3 py-2 font-bold text-white">Avtomatik chek yorlig‘ini yuklash</a>
+    </section>
     <section className="mb-4 space-y-2 rounded-xl border border-stone-200 bg-white p-4 text-sm">
       <h2 className="font-black">Internetsiz CRM</h2>
       <p className="text-stone-600">Shu Windows kompyuteriga o‘rnating. CRM ma’lumotlarni diskka yozadi va VPS ulansa sinxronlaydi.</p>
@@ -73,5 +84,6 @@ export function OfflineDevicePanel({ local }: { local: boolean }) {
       )}
       {error && <p role="alert" className="text-red-700">{error}</p>}
     </section>
+    </>
   );
 }

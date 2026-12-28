@@ -2,7 +2,7 @@
 
 1. Windows Settings > Bluetooth & devices > Printers & scanners orqali "Let Windows manage my default printer"ni o'chiring.
 2. Xprinter XP-80 ni asosiy printer qilib belgilang. Printing preferences'da 80 mm rulon formatini tanlang. Avval Windows test page chiqarib tekshiring.
-3. CRM-AvtoPrint.cmd faylini yuklab, ish stoliga qo'ying va ikki marta bosing.
+3. CRM → Sozlamalar → "Online CRM: avtomatik chek" bo'limidan CRM-AvtoPrint.cmd faylini yuklab (manba: `public/downloads/CRM-AvtoPrint.cmd`), ish stoliga qo'ying va ikki marta bosing.
 4. Savdoni shu ochilgan CRM oynasida bajaring. "Sotuvdan so'ng darhol chek oynasini ochish" belgilangan bo'lsin.
 5. Chiqim tasdiqlanganda chek chop etish chaqiriladi. Chrome --kiosk-printing rejimi asosiy printerga tasdiqsiz yuboradi.
 
