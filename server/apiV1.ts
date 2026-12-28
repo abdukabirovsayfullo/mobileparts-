@@ -5,7 +5,7 @@ import { customerDebtTotal } from '../src/utils/saleAccounting';
 import crypto from 'node:crypto';
 import { dataStore, OwnerApprovalRequiredError, PromoSettings } from './dataStore';
 import { forgetCustomerTelegram, customerBotToken, weeklySchedule } from './customerTelegram';
-import { sendBackupNow, sendOwnerWeeklyNow } from './telegramBackup';
+import { ownerWeeklyCount, ownerWeeklyReady, sendBackupNow, sendOwnerWeeklyNow } from './telegramBackup';
 import { attachSessionUser, authRouter, getRequestUser, requireOwner, requireSession, verifyOwnerApproval } from './auth';
 import { activeExpensesForDate, expenseTotal, tashkentDate } from './expenseLogic';
 import { calculateShiftTotals } from './shiftLogic';
@@ -1172,10 +1172,14 @@ apiV1Router.post('/backup/telegram', requireOwner, (req: Request, res: Response)
   dataStore.setTelegramConfig({ backupChatId: chatId, backupEnabled: !!req.body?.backupEnabled && !!chatId });
   res.json({ success: true, data: backupStatus() });
 });
-// Haftalik nasiya hisoboti (barcha mijozlar, bitta PDF) — hozir, oxirgi 7 kun bo'yicha.
-apiV1Router.post('/backup/telegram/weekly', requireOwner, async (_req: Request, res: Response) => {
-  const result = await sendOwnerWeeklyNow();
-  res.status(result.success ? 200 : 400).json({ ...result, data: backupStatus() });
+// Haftalik nasiya hisoboti (har bir mijoz alohida PDF) — hozir, oxirgi 7 kun bo'yicha.
+// Har bir mijoz alohida PDF: ko'p mijozda bir necha daqiqa davom etadi, shuning uchun fonda yuboriladi.
+apiV1Router.post('/backup/telegram/weekly', requireOwner, (_req: Request, res: Response) => {
+  const notReady = ownerWeeklyReady();
+  if (notReady) return res.status(400).json({ success: false, error: notReady, data: backupStatus() });
+  const customers = ownerWeeklyCount();
+  void sendOwnerWeeklyNow();
+  res.json({ success: true, started: true, customers, data: backupStatus() });
 });
 apiV1Router.post('/backup/telegram/send', requireOwner, async (_req: Request, res: Response) => {
   const result = await sendBackupNow();
