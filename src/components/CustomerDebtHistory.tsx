@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { Currency, DebtRecord, StockMovement, StoreSettings } from '../types';
 import { currencyOf } from '../utils/money';
 import { formatMoney } from '../utils/formatters';
@@ -29,10 +29,12 @@ interface Props {
   onPrintReminder?: (customer: { name: string; phone?: string; currency: Currency; totalDebt: number }) => void;
   /** Rahbar: mijoz va barcha nasiyalarini butunlay o'chirish. */
   onPurgeCustomer?: (customer: { name: string; phone?: string }) => Promise<boolean>;
+  /** Mijoz ochildi/yopildi — ota sahifa boshqa panellarni yashiradi. */
+  onFocusChange?: (open: boolean) => void;
 }
 
 /** Mijoz tarixi: nima olgani (kun bo'yicha), to'lovlari va umumiy qarzi. Xaridlar "yopilgan" deb belgilanmaydi. */
-export function CustomerDebtHistory({ debts, movements, query, store, onRequestPayment, onPrintReminder, onPurgeCustomer }: Props) {
+export function CustomerDebtHistory({ debts, movements, query, store, onRequestPayment, onPrintReminder, onPurgeCustomer, onFocusChange }: Props) {
   const [purgeOpen, setPurgeOpen] = useState(false);
   const [purgeText, setPurgeText] = useState('');
   const [purgeBusy, setPurgeBusy] = useState(false);
@@ -68,7 +70,11 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
 
   const q = query.trim().toLowerCase();
   const visible = groups.filter((g) => (!onlyActive || g.remaining > 0) && `${g.name} ${g.phone}`.toLowerCase().includes(q));
-  const chosen = visible.find((g) => g.key === selected) || visible[0];
+  // Ro'yxatdan mijoz tanlanmaguncha faqat ro'yxat; tanlangach faqat shu mijoz (to'lovdan keyin qarzi 0 bo'lsa ham yopilmaydi).
+  const chosen = selected ? groups.find((g) => g.key === selected) : undefined;
+  useEffect(() => { onFocusChange?.(!!chosen); }, [!!chosen]);
+  useEffect(() => () => onFocusChange?.(false), []);
+  const open = (key: string) => { setSelected(key); setFrom(''); setTo(''); window.scrollTo({ top: 0 }); };
 
   const statement = useMemo(
     () => (chosen ? buildCustomerStatement(debts, movements, chosen.name, chosen.phone, chosen.currency, from, to) : null),
@@ -113,23 +119,39 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
     setTo(tashkentDate());
   };
 
-  return (
-    <section className="grid lg:grid-cols-[280px_minmax(0,1fr)] gap-4 items-start">
-      <aside className="bg-white rounded-2xl border p-3 space-y-3">
-        <h3 className="font-black">Mijozlar · {visible.length}</h3>
-        <label className="flex gap-2 text-xs"><input type="checkbox" checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} />Faqat qarzi bor mijozlar</label>
-        <div className="max-h-[600px] overflow-y-auto space-y-2">
+  if (!chosen) {
+    return (
+      <section className="bg-white rounded-2xl border p-3 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-black">Mijozlar · {visible.length}</h3>
+          <label className="flex gap-2 text-xs"><input type="checkbox" checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} />Faqat qarzi bor mijozlar</label>
+        </div>
+        <div className="divide-y border rounded-xl overflow-hidden">
           {visible.map((g) => (
-            <button type="button" key={g.key} onClick={() => setSelected(g.key)}
-              className={`w-full text-left border rounded-xl p-3 cursor-pointer ${g.key === chosen?.key ? 'bg-amber-50 border-amber-400' : 'bg-white hover:bg-stone-50'}`}>
-              <strong className="block text-sm">{g.name}</strong>
-              <span className="text-xs text-stone-500">{g.phone || 'Telefon kiritilmagan'}</span>
-              <strong className={`block mt-1 ${g.remaining > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{g.remaining > 0 ? formatMoney(g.remaining, g.currency) : 'Qarzi yo‘q'}</strong>
+            <button type="button" key={g.key} onClick={() => open(g.key)}
+              className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-white hover:bg-amber-50 cursor-pointer">
+              <span className="min-w-0">
+                <strong className="block text-sm truncate">{g.name}</strong>
+                <span className="text-xs text-stone-500">{g.phone || 'Telefon kiritilmagan'}</span>
+              </span>
+              <span className="flex items-center gap-3 shrink-0">
+                <strong className={g.remaining > 0 ? 'text-rose-700' : 'text-emerald-700'}>{g.remaining > 0 ? formatMoney(g.remaining, g.currency) : 'Qarzi yo‘q'}</strong>
+                <span className="text-stone-400 text-lg">›</span>
+              </span>
             </button>
           ))}
           {!visible.length && <p className="p-4 text-sm text-stone-500">Mijoz topilmadi.</p>}
         </div>
-      </aside>
+      </section>
+    );
+  }
+
+  return (
+    <section className="space-y-4">
+      <button type="button" onClick={() => setSelected('')}
+        className="inline-flex items-center gap-1.5 rounded-xl border bg-white px-3 py-2 text-sm font-bold hover:bg-stone-50 cursor-pointer">
+        ← Mijozlar ro'yxati
+      </button>
 
       {chosen && statement && (
         <div className="min-w-0 space-y-4">
@@ -182,15 +204,6 @@ export function CustomerDebtHistory({ debts, movements, query, store, onRequestP
             </button>
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-2">
-            {([
-              ['Davrdagi xaridlar', statement.period.purchases, 'text-stone-900'],
-              ["Davrdagi to'lovlar", statement.period.payments, 'text-emerald-700'],
-              ['Qaytarilgan tovarlar', statement.period.returns, 'text-sky-700']
-            ] as const).map(([label, value, cls]) => (
-              <div key={label} className="bg-white border rounded-xl p-3 text-xs text-stone-500">{label}<strong className={`block text-base mt-1 ${cls}`}>{money(value)}</strong></div>
-            ))}
-          </div>
 
           {/* 1C uslubida: bitta jadval, vaqt tartibida — har bir sotuv ostida tovarlari, to'lovlar yashil qatorda. */}
           <div className="bg-white border rounded-2xl overflow-hidden">
