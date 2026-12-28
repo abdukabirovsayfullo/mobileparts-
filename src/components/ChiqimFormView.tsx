@@ -49,6 +49,9 @@ interface ChiqimFormViewProps {
   historyMovements?: StockMovement[];
   topSlot?: React.ReactNode;
   presetCustomer?: { name: string; phone: string; address: string; nonce: number } | null;
+  /** Online (mini-app) zakaz: tovarlari savatga yuklanadi; sotilgach onOrderSold chaqiriladi. */
+  presetOrder?: PresetOrder | null;
+  onOrderSold?: (orderId: string, receiptNumber: string) => void;
   customers?: CustomerProfile[];
   debts?: DebtRecord[];
   onConfirmChiqim: (
@@ -74,6 +77,16 @@ interface ChiqimFormViewProps {
 }
 
 const wholesaleOf = (p: Product): number => p.wholesalePrice || roundMoney(p.sellingPrice * 0.8, currencyOf(p));
+
+export interface PresetOrder {
+  id: string;
+  orderNumber: string;
+  items: { productId: string; productName: string; quantity: number; unitPrice: number }[];
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  nonce: number;
+}
 
 interface ChiqimCartItem {
   product: Product;
@@ -138,6 +151,8 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
   historyMovements,
   topSlot,
   presetCustomer,
+  presetOrder,
+  onOrderSold,
   customers = [],
   debts = [],
   onConfirmChiqim,
@@ -196,8 +211,33 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
   const [autoPhoneName, setAutoPhoneName] = useState('');
   const [customerEditorOpen, setCustomerEditorOpen] = useState(true);
   const previousCartSize = useRef(0);
+  // Savatdagi tovarlar qaysi online zakazdan yuklangan (sotilgach zakaz "bajarildi" bo'ladi).
+  const [linkedOrder, setLinkedOrder] = useState<{ id: string; orderNumber: string } | null>(null);
+  const [orderLoadError, setOrderLoadError] = useState('');
+  React.useEffect(() => {
+    if (!presetOrder) return;
+    const missing: string[] = [];
+    const items: ChiqimCartItem[] = [];
+    for (const it of presetOrder.items) {
+      const product = products.find((p) => p.id === it.productId);
+      if (!product) { missing.push(it.productName); continue; }
+      if (product.stock < it.quantity) missing.push(`${it.productName} (omborda ${Math.max(0, product.stock)} ta)`);
+      items.push({ product, quantity: it.quantity, unitPrice: it.unitPrice, priceType: 'maxsus' });
+    }
+    setCart(items);
+    setCustomerName(presetOrder.customerName);
+    setCustomerPhone(presetOrder.customerPhone || '+998 ');
+    setAutoPhoneName(normalizeSearchText(presetOrder.customerName));
+    setCustomerAddress(presetOrder.customerAddress || "Do'kondan olib ketildi (Paxtaobod)");
+    setCustomerEditorOpen(!!debtCustomerError(presetOrder.customerName, presetOrder.customerPhone || ''));
+    setNotes(`Online zakaz #${presetOrder.orderNumber}`);
+    setLinkedOrder({ id: presetOrder.id, orderNumber: presetOrder.orderNumber });
+    setOrderLoadError(missing.length ? `Diqqat: ${missing.join(', ')} — tekshiring.` : '');
+    setMobileTab('cart');
+  }, [presetOrder?.nonce]);
   React.useEffect(() => {
     if (previousCartSize.current > 0 && cart.length === 0) {
+      setLinkedOrder(null); setOrderLoadError('');
       setCustomerName(''); setCustomerPhone('+998 ');
       setCustomerAddress("Do'kondan olib ketildi (Paxtaobod)");
       setPaymentMethod('nasiya'); setCashReceived(0);
@@ -560,6 +600,9 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
       setReceiptToPrint(generatedReceipt);
     }
 
+    if (linkedOrder) onOrderSold?.(linkedOrder.id, receiptNum);
+    setLinkedOrder(null);
+    setOrderLoadError('');
     saleAttempt.current = null;
     setCart([]);
     setMobileTab('catalog');
@@ -949,6 +992,14 @@ export const ChiqimFormView: React.FC<ChiqimFormViewProps> = ({
               </div>
             )}
           </div>
+
+          {linkedOrder && (
+            <div className={`${mobileTab === 'cart' || mobileTab === 'payment' ? 'block' : 'hidden'} lg:block rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs text-sky-900`}>
+              <b>Online zakaz #{linkedOrder.orderNumber}</b> savatga yuklandi. To'lovni (naqd, Click yoki nasiya) tanlab sotsangiz,
+              tovar ombordan chiqadi va zakaz "Bajarildi" bo'ladi.
+              {orderLoadError && <div className="mt-1 font-bold text-red-700">{orderLoadError}</div>}
+            </div>
+          )}
 
           {/* Cart Items List with INLINE PRICE EDITING & QUICK OPTOM/CHAKANA BUTTONS */}
           <div className={`${mobileTab === 'cart' ? 'block' : 'hidden'} lg:block flex-1 lg:flex-none max-h-[52vh] lg:max-h-[22vh] overflow-y-auto divide-y divide-stone-100`}>

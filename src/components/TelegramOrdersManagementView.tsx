@@ -41,6 +41,8 @@ interface TelegramOrdersManagementViewProps {
   audioAlertEnabled: boolean;
   onToggleAudioAlert: (enabled: boolean) => void;
   onPrintOrderReceipt: (order: OnlineOrder) => void;
+  /** Zakazni Kassa savatiga yuklash: to'lov/nasiya tanlab sotilgach ombordan chiqadi. */
+  onSellOrder?: (order: OnlineOrder) => void;
   onUpdateOrderStatus: (orderId: string, newStatus: OnlineOrderStatus) => void;
   onRefreshOrders: () => void;
 }
@@ -54,6 +56,7 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
   audioAlertEnabled,
   onToggleAudioAlert,
   onPrintOrderReceipt,
+  onSellOrder,
   onUpdateOrderStatus,
   onRefreshOrders
 }) => {
@@ -106,7 +109,8 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
   // Aggregated Stats
   const todayDateStr = new Date().toISOString().slice(0, 10);
   const todayOrders = orders.filter(o => o.createdAt.startsWith(todayDateStr));
-  const todayRevenue = todayOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+  // Tushum — faqat kassada sotilgan zakazlar (sotilmagan zakaz pul emas).
+  const todayRevenue = todayOrders.filter((o) => o.receiptNumber && o.status !== 'bekor_qilindi').reduce((sum, o) => sum + o.totalAmount, 0);
   const pendingCount = orders.filter(o => o.status === 'yangi' || !o.isPrinted).length;
 
   const getStatusBadge = (status: OnlineOrderStatus, isPrinted: boolean) => {
@@ -170,7 +174,7 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
                 </span>
               </div>
               <p className="text-xs text-stone-400 mt-0.5">
-                Mijoz Telegram Mini Appda zakaz berishi bilan avtomatik kassaga tushadi va printerdan chek chiqadi.
+                Zakaz shu yerga tushadi — ombor va kassa o‘zgarmaydi. Tovar berilganda "Kassada sotish" ni bosing: to‘lov yoki nasiya bilan sotilgach ombordan chiqadi.
               </p>
             </div>
           </div>
@@ -208,7 +212,7 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
           </div>
 
           <div className="p-3 bg-stone-900/90 rounded-2xl border border-stone-800/90">
-            <p className="text-[11px] font-bold text-stone-400">Bugungi Online Tushum</p>
+            <p className="text-[11px] font-bold text-stone-400">Bugun sotilgan zakazlar</p>
             <p className="text-lg font-black text-emerald-400 font-mono mt-0.5">
               {formatMoney(todayRevenue)}
             </p>
@@ -341,7 +345,7 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
               <ShoppingBag className="w-12 h-12 text-stone-600 mx-auto mb-3" />
               <p className="text-sm font-bold text-stone-300">Hech qanday online zakaz topilmadi</p>
               <p className="text-xs text-stone-500 mt-1">
-                Telegram Mini Appdan zakaz berilganda ular avtomatik shu yerda aks etadi va printerdan chek chiqadi.
+                Telegram Mini Appdan zakaz berilganda shu yerda paydo bo'ladi. Ombor va kassa o'zgarmaydi — tovar berilganda "Kassada sotish" ni bosing.
               </p>
             </div>
           ) : (
@@ -366,9 +370,9 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
                           <h3 className="font-mono font-bold text-sm text-white">
                             {order.orderNumber}
                           </h3>
-                          <span className="text-xs font-mono text-stone-400">
-                            (Chek: #{order.receiptNumber})
-                          </span>
+                          {order.receiptNumber
+                            ? <span className="text-xs font-mono text-emerald-400">(Sotilgan · chek #{order.receiptNumber})</span>
+                            : order.status !== 'bekor_qilindi' && <span className="text-xs font-bold text-sky-300">Hali sotilmagan — ombor o'zgarmagan</span>}
                           {getStatusBadge(order.status, order.isPrinted)}
                         </div>
                         <p className="text-xs text-stone-400 flex items-center gap-2 mt-0.5">
@@ -384,6 +388,17 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
 
                     {/* Action Buttons */}
                     <div className="flex items-center gap-2 self-end sm:self-auto">
+                      {onSellOrder && !order.receiptNumber && order.status !== 'bekor_qilindi' && (
+                        <button
+                          type="button"
+                          onClick={() => onSellOrder(order)}
+                          className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black rounded-xl text-xs flex items-center gap-1.5 transition-all shadow cursor-pointer"
+                          title="Tovarlarni Kassa savatiga yuklash: to'lov yoki nasiya bilan sotilganda ombordan chiqadi"
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                          <span>Kassada sotish</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onPrintOrderReceipt(order)}
@@ -391,7 +406,7 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
                         title="Kassa chekini printerdan chiqarish"
                       >
                         <Printer className="w-3.5 h-3.5" />
-                        <span>Chekni Chiqarish</span>
+                        <span>{order.receiptNumber ? 'Chekni chiqarish' : 'Zakazni chiqarish'}</span>
                       </button>
 
                       {/* Status changer select */}
@@ -403,7 +418,7 @@ export const TelegramOrdersManagementView: React.FC<TelegramOrdersManagementView
                         <option value="yangi">Yangi</option>
                         <option value="chiqarildi">Chiqarildi</option>
                         <option value="yetkazilmoqda">Yetkazilmoqda</option>
-                        <option value="bajarildi">Bajarildi</option>
+                        <option value="bajarildi" disabled={!order.receiptNumber}>Bajarildi (sotilgan)</option>
                         <option value="bekor_qilindi">Bekor</option>
                       </select>
                     </div>

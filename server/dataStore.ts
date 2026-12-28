@@ -1482,9 +1482,15 @@ class DataStore {
     return order;
   }
 
-  public updateOnlineOrderStatus(id: string, status: OnlineOrderStatus): OnlineOrder | undefined {
+  public updateOnlineOrderStatus(id: string, status: OnlineOrderStatus, saleReceiptNumber?: string): OnlineOrder | undefined {
     const order = (this.state.onlineOrders || []).find(o => o.id === id);
     if (order) {
+      const receipt = String(saleReceiptNumber || '').trim().slice(0, 80);
+      // "Bajarildi" — faqat kassada sotilgandan keyin (ombordan chiqqan). Eski zakazlarda chek raqami bor.
+      if (status === 'bajarildi' && !receipt && !order.receiptNumber) {
+        throw new Error("Zakazni avval Kassada soting (naqd, Click yoki nasiya) — shundan keyin bajarildi bo'ladi.");
+      }
+      if (receipt) { order.receiptNumber = receipt; order.soldAt = new Date().toISOString(); }
       order.status = status;
       this.state.lastUpdated = new Date().toISOString();
       this.scheduleSave();
@@ -1511,13 +1517,12 @@ class DataStore {
     const timestamp = new Date().toISOString();
     const orderId = `ord-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
     const orderNumber = `TMA-${timestamp.slice(2, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const receiptNumber = `CHK-TMA-${timestamp.slice(2, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
-    const batchSaleId = `batch-online-${Date.now()}`;
+    // Zakaz savdo emas: chek raqami kassada sotilganda beriladi.
+    const receiptNumber = '';
 
     const orderItems: OnlineOrderItem[] = [];
     const movements: StockMovement[] = [];
     let subtotal = 0;
-    let totalCost = 0;
 
     // Resolve and validate the full cart before changing stock or writing movements.
     const preparedItems = payload.items.map(item => {
@@ -1552,20 +1557,13 @@ class DataStore {
       }
     }
 
+    // Zakaz omborga ham, kassaga ham tegmaydi. Tovar berilib, to'lov (yoki nasiya) kassada
+    // rasmiylashtirilgandagina oddiy savdo sifatida ombordan chiqadi.
     for (const { product, qty } of preparedItems) {
       // Price is always sourced from the current server catalog.
-        const unitPrice = miniAppPrice(product);
-      const unitCost = Number(product.purchasePrice || product.costPrice || 0);
+      const unitPrice = miniAppPrice(product);
       const lineTotal = unitPrice * qty;
-      const lineCost = unitCost * qty;
-      const profit = lineTotal - lineCost;
-
       subtotal += lineTotal;
-      totalCost += lineCost;
-
-      // Decrement stock immediately in POS
-      product.stock -= qty;
-
       orderItems.push({
         productId: product.id,
         productName: product.name,
@@ -1575,32 +1573,6 @@ class DataStore {
         totalPrice: lineTotal,
         barcode: product.barcode
       });
-
-      // Create cashier movement
-      const mov: StockMovement = {
-        id: `mov-${crypto.randomUUID()}`,
-        type: 'chiqim',
-        productId: product.id,
-        productName: product.name,
-        category: product.category,
-        quantity: qty,
-        unitCost,
-        unitPrice,
-        totalCost: lineCost,
-        totalRevenue: lineTotal,
-        profit,
-        timestamp,
-        paymentMethod: payload.paymentMethod || 'naqd',
-        counterparty: payload.customerName.trim() || 'Telegram Xaridor',
-        customerPhone: payload.customerPhone.trim() || undefined,
-        customerAddress: payload.customerAddress?.trim() || 'Telegram orqali buyurtma',
-        receiptNumber,
-        batchSaleId,
-        notes: `[Telegram Mini App] Buyurtma #${orderNumber}. ${payload.notes ? `Izoh: ${payload.notes}` : ''}`.trim()
-      };
-
-      movements.push(mov);
-      this.state.movements.unshift(mov);
     }
 
     const deliveryFee = payload.deliveryType === 'yetkazib_berish' ? 15000 : 0;

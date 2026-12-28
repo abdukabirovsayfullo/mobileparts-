@@ -314,6 +314,8 @@ export interface OnlineOrder {
   notes?: string;
   isPrinted: boolean;
   printedAt?: string;
+  /** Kassada sotilgan vaqt (shundan keyin ombordan chiqqan). Bo'sh — hali zakaz. */
+  soldAt?: string;
 }
 
 export interface TelegramMiniAppOrderPayload {

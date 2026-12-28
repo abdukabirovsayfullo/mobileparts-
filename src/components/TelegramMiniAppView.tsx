@@ -929,10 +929,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 <span className="text-stone-400">Buyurtma №:</span>
                 <span className="text-amber-400 font-bold">#{confirmedOrder.orderNumber}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-stone-400">Chek:</span>
-                <span className="text-emerald-400 font-bold">#{confirmedOrder.receiptNumber}</span>
-              </div>
+              {confirmedOrder.receiptNumber && (
+                <div className="flex justify-between">
+                  <span className="text-stone-400">Chek:</span>
+                  <span className="text-emerald-400 font-bold">#{confirmedOrder.receiptNumber}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-stone-400">Jami summa:</span>
                 <span className="text-white font-bold">{formatMoney(confirmedOrder.totalAmount)}</span>
