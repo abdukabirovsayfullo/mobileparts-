@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { autoTable } from 'jspdf-autotable';
 import { Currency, StoreSettings, OrderItem, Product, DebtRecord, SupplierDebtRecord, StockMovement, SaleReceiptData } from '../types';
 import { formatMoney } from './formatters';
 

@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { autoTable } from 'jspdf-autotable';
 import type { CustomerProfile, Currency, DebtRecord, StockMovement, StoreSettings } from '../src/types';
 import { buildCustomerStatement, debtCustomerGroups, statementLines, statementOpening, type CustomerStatement } from '../src/utils/customerStatement';
 import { createCustomerStatementPdf } from '../src/utils/customerStatementPdf';

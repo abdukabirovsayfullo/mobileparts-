@@ -1483,7 +1483,6 @@ apiV1Router.post('/telegram/miniapp/order', async (req: Request, res: Response) 
 
       const tgMessage = `🔔 <b>YANGI TELEGRAM MINI APP BUYURTMASI!</b>\n\n` +
         `🧾 <b>Buyurtma:</b> #${order.orderNumber}\n` +
-        `🏷️ <b>Kassa Cheki:</b> #${receipt.receiptNumber}\n` +
         `👤 <b>Mijoz:</b> ${escapeTelegramHtml(order.customerName)}\n` +
         `📞 <b>Telefon:</b> ${escapeTelegramHtml(order.customerPhone)}\n` +
         `📍 <b>Manzil:</b> ${escapeTelegramHtml(order.customerAddress || "Do'kondan olib ketish")}\n` +
@@ -1491,7 +1490,7 @@ apiV1Router.post('/telegram/miniapp/order', async (req: Request, res: Response) 
         `💳 <b>To'lov turi:</b> ${escapeTelegramHtml(order.paymentMethod.toUpperCase())}\n\n` +
         `📦 <b>Tovarlar:</b>\n${itemsText}\n\n` +
         `💰 <b>JAMI SUMMA: ${order.totalAmount.toLocaleString('uz-UZ')} SO'M</b>\n\n` +
-        `🖨️ <i>Buyurtma kassa dasturiga tushdi va avtomatik printerga chiqarilmoqda...</i>`;
+        `🕒 <i>Bu hali savdo emas: ombor va kassa o'zgarmadi. Tovar berilganda CRM → Online zakazlar → "Kassada sotish".</i>`;
 
       sendTelegramRawMessage(telegramConfig.botToken, telegramConfig.chatId, tgMessage, 'HTML').catch(err => {
         console.error('[Telegram Mini App] Failed to send bot alert:', err);
@@ -1500,7 +1499,7 @@ apiV1Router.post('/telegram/miniapp/order', async (req: Request, res: Response) 
 
     res.status(201).json({
       success: true,
-      message: "Buyurtmangiz muvaffaqiyatli qabul qilindi va kassa dasturiga yuborildi!",
+      message: "Buyurtmangiz qabul qilindi. Tez orada siz bilan bog'lanamiz.",
       orderId: order.id,
       orderNumber: order.orderNumber,
       receiptNumber: receipt.receiptNumber,
@@ -1560,7 +1559,7 @@ apiV1Router.post('/telegram/miniapp/orders/:id/mark-printed', requireSession, (r
 // 6. Update Order Status
 apiV1Router.patch('/telegram/miniapp/orders/:id/status', requireSession, (req: Request, res: Response) => {
   const { id } = req.params;
-  const { status } = req.body;
+  const { status, receiptNumber } = req.body;
   
   if (!status) {
     return res.status(400).json({
@@ -1571,7 +1570,9 @@ apiV1Router.patch('/telegram/miniapp/orders/:id/status', requireSession, (req: R
 
   const allowedStatuses = new Set(['yangi', 'qabul_qilindi', 'chiqarildi', 'yetkazilmoqda', 'bajarildi', 'bekor_qilindi']);
   if (!allowedStatuses.has(status)) return res.status(400).json({ success: false, error: 'Buyurtma holati noto‘g‘ri.' });
-  const updated = dataStore.updateOnlineOrderStatus(id, status);
+  let updated;
+  try { updated = dataStore.updateOnlineOrderStatus(id, status, typeof receiptNumber === 'string' ? receiptNumber : undefined); }
+  catch (e) { return res.status(400).json({ success: false, error: (e as Error).message }); }
   if (!updated) {
     return res.status(404).json({
       success: false,

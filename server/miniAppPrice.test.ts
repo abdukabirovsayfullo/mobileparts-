@@ -58,10 +58,20 @@ test('public catalog and order totals use server wholesale prices despite a forg
     assert.equal(result.order.subtotal, 8000);
     assert.equal(result.totalAmount, 23000);
     assert.equal(result.receipt.items[0].unitPrice, 4000);
-    assert.equal(dataStore.getProductById(product.id)?.stock, 8);
-    const movement = dataStore.getState().movements.find(m => m.batchSaleId && m.productId === product.id);
-    assert.equal(movement?.totalRevenue, 8000);
-    assert.equal(movement?.profit, 3000);
+    // Zakaz savdo emas: ombor kamaymaydi, kassaga harakat (chiqim) yozilmaydi.
+    assert.equal(dataStore.getProductById(product.id)?.stock, 10);
+    assert.equal(dataStore.getState().movements.some(m => m.productId === product.id && m.type === 'chiqim'), false);
+    assert.equal(result.receiptNumber, '');
+    // Kassada sotilmaguncha "bajarildi" qilib bo'lmaydi.
+    const orderId = result.order.id;
+    const early = await fetch(`${base}/orders/${orderId}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'bajarildi' }) });
+    assert.notEqual(early.status, 200);
+    assert.throws(() => dataStore.updateOnlineOrderStatus(orderId, 'bajarildi'), /Kassada soting/);
+    // Kassada sotilgandan keyin chek raqami bilan yopiladi.
+    const sold = dataStore.updateOnlineOrderStatus(orderId, 'bajarildi', 'PB-TEST-1');
+    assert.equal(sold?.status, 'bajarildi');
+    assert.equal(sold?.receiptNumber, 'PB-TEST-1');
+    assert.ok(sold?.soldAt);
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     await new Promise(resolve => setTimeout(resolve, 400));

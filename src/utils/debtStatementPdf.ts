@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { autoTable } from 'jspdf-autotable';
 import { sanitizeText } from './pdfGenerator';
 import { DebtStatementParams, displayDay, formatDateTime, formatSom } from './debtStatementReceipt';
 

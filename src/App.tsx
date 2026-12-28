@@ -21,7 +21,7 @@ import { CompactSidebar as Sidebar } from './components/CompactSidebar';
 import { CompactTopNavbar as TopNavbar } from './components/CompactTopNavbar';
 import { DailyReportView } from './components/DailyReportView';
 import { KirimFormView } from './components/KirimFormView';
-import { ChiqimFormView } from './components/ChiqimFormView';
+import { ChiqimFormView, type PresetOrder } from './components/ChiqimFormView';
 
 import { StockBalanceView } from './components/StockBalanceView';
 import { DebtsView } from './components/DebtsView';
@@ -200,6 +200,7 @@ export default function App() {
   // Ishchi faqat Kassa (sotuv) va Nasiya bo'limlarini ko'ra oladi. Boshqa bo'limga o'tishga urinish kassaga qaytaradi.
   const WORKER_TABS: AccountingTab[] = ['chiqim', 'debts', 'customers', 'kirim'];
   const [presetCustomer, setPresetCustomer] = useState<{ name: string; phone: string; address: string; nonce: number } | null>(null);
+  const [presetOrder, setPresetOrder] = useState<PresetOrder | null>(null);
   const isWorkerUser = authUser?.role === 'worker';
   const activeTab: AccountingTab = isWorkerUser && !WORKER_TABS.includes(activeTabState) ? 'chiqim' : activeTabState;
   const setActiveTab = (tab: AccountingTab) =>
@@ -633,7 +634,7 @@ export default function App() {
   // Print Order Receipt & mark printed
   const handlePrintOrderReceipt = (order: OnlineOrder) => {
     const receiptData: SaleReceiptData = {
-      receiptNumber: order.receiptNumber,
+      receiptNumber: order.receiptNumber || order.orderNumber,
       date: order.createdAt,
       customerName: order.customerName,
       customerPhone: order.customerPhone,
@@ -650,9 +651,9 @@ export default function App() {
       subtotal: order.subtotal || order.totalAmount,
       discount: 0,
       total: order.totalAmount,
-      paidAmount: order.totalAmount,
+      paidAmount: order.soldAt || order.receiptNumber ? order.totalAmount : 0,
       cashierName: `Telegram Mini App (${order.customerName})`,
-      notes: `Online Zakaz #${order.orderNumber} | Tel: ${order.customerPhone} | Manzil: ${order.customerAddress || 'Olib ketish'}`
+      notes: `${order.soldAt || order.receiptNumber ? '' : 'ZAKAZ (hali sotilmagan) | '}Online Zakaz #${order.orderNumber} | Tel: ${order.customerPhone} | Manzil: ${order.customerAddress || 'Olib ketish'}`
     };
 
     setAutoPrintActiveReceipt(true);
@@ -669,6 +670,33 @@ export default function App() {
     );
   };
 
+  // Zakazni Kassaga o'tkazish: tovarlar savatga yuklanadi, sotilganda ombordan chiqadi.
+  const handleSellOnlineOrder = (order: OnlineOrder) => {
+    setPresetOrder({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      items: order.items.map((it) => ({ productId: it.productId, productName: it.productName, quantity: it.quantity, unitPrice: it.unitPrice })),
+      customerName: order.customerName,
+      customerPhone: order.customerPhone,
+      customerAddress: order.customerAddress || (order.deliveryType === 'yetkazib_berish' ? 'Yetkazib berish' : "Do'kondan olib ketildi (Paxtaobod)"),
+      nonce: Date.now()
+    });
+    setActiveTab('chiqim');
+  };
+
+  const handleOnlineOrderSold = async (orderId: string, receiptNumber: string) => {
+    setOnlineOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'bajarildi', receiptNumber, soldAt: new Date().toISOString() } : o)));
+    try {
+      await fetch(`/api/v1/telegram/miniapp/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'bajarildi', receiptNumber })
+      });
+    } catch (e) {
+      console.warn('Zakaz holati saqlanmadi:', e);
+    }
+  };
+
   // Update order status (e.g. yangi -> chiqarildi -> yetkazilmoqda -> bajarildi)
   const handleUpdateOrderStatus = async (orderId: string, newStatus: OnlineOrderStatus) => {
     try {
@@ -681,6 +709,9 @@ export default function App() {
         setOnlineOrders((prev) =>
           prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
         );
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert(body.error || "Zakaz holati o'zgartirilmadi.");
       }
     } catch (e) {
       console.error(e);
@@ -712,7 +743,7 @@ export default function App() {
           if (autoPrintOnlineOrders) {
             const newest = pendingList[0];
             const receiptData: SaleReceiptData = {
-              receiptNumber: newest.receiptNumber,
+              receiptNumber: newest.receiptNumber || newest.orderNumber,
               date: newest.createdAt,
               customerName: newest.customerName,
               customerPhone: newest.customerPhone,
@@ -729,9 +760,9 @@ export default function App() {
               subtotal: newest.subtotal || newest.totalAmount,
               discount: 0,
               total: newest.totalAmount,
-              paidAmount: newest.totalAmount,
+              paidAmount: 0,
               cashierName: `Telegram Mini App (${newest.customerName})`,
-              notes: `Online Zakaz #${newest.orderNumber} | Tel: ${newest.customerPhone} | Manzil: ${newest.customerAddress || 'Olib ketish'}`
+              notes: `ZAKAZ (hali sotilmagan) | Online Zakaz #${newest.orderNumber} | Tel: ${newest.customerPhone} | Manzil: ${newest.customerAddress || 'Olib ketish'}`
             };
 
             setAutoPrintActiveReceipt(true);
@@ -1882,6 +1913,8 @@ export default function App() {
           <>
             <ChiqimFormView
               presetCustomer={presetCustomer}
+              presetOrder={presetOrder}
+              onOrderSold={handleOnlineOrderSold}
               topSlot={
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 lg:gap-3 items-start">
             <CashExpensePanel
@@ -2097,6 +2130,7 @@ export default function App() {
               try { localStorage.setItem('pb_beeline_audioalert', String(enabled)); } catch { /* ignore */ }
             }}
             onPrintOrderReceipt={handlePrintOrderReceipt}
+            onSellOrder={handleSellOnlineOrder}
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onRefreshOrders={handleRefreshOnlineOrders}
           />
