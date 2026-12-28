@@ -3,7 +3,7 @@ import { dataStore } from './dataStore';
 import { repairReplica } from './repairStore';
 import { customerBotToken, weeklySchedule } from './customerTelegram';
 import { lastSunday } from './customerTelegramLogic';
-import { ownerWeeklyPdf } from './weeklyStatements';
+import { ownerWeeklyFiles } from './weeklyStatements';
 import { tashkentDate } from './expenseLogic';
 
 /** Har kuni shu vaqtdan keyin (Toshkent) bir marta yuboriladi. */
@@ -88,29 +88,80 @@ export function backupDue(config: { backupEnabled?: boolean; backupChatId?: stri
 
 let weeklyRunning = false;
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Telegram so'rovi; "juda tez" (429) bo'lsa aytilgan vaqt kutib qayta uriniladi. */
+async function telegramCall(token: string, method: string, body: () => FormData | string): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const payload = body();
+    const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, typeof payload === 'string'
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, signal: AbortSignal.timeout(60000) }
+      : { method: 'POST', body: payload, signal: AbortSignal.timeout(60000) });
+    const result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string; error_code?: number; parameters?: { retry_after?: number } };
+    if (response.ok && result.ok) return;
+    if (result.error_code === 429) { await sleep(((result.parameters?.retry_after ?? 3) + 1) * 1000); continue; }
+    const reason = result.description || `HTTP ${response.status}`;
+    throw new Error(/chat not found/i.test(reason)
+      ? "Chat topilmadi: avval botga Telegramda /start yozing va Chat ID to'g'riligini tekshiring."
+      : `Telegram rad etdi: ${reason}`);
+  }
+  throw new Error("Telegram juda ko'p so'rov deyapti. Keyinroq qayta uriniladi.");
+}
+
+/** Haftalik hisobotni yuborish mumkinmi (token va Chat ID). */
+export function ownerWeeklyReady(): string | null {
+  const config = dataStore.getTelegramConfig();
+  if (!(config.botToken || customerBotToken() || '').trim()) return "Telegram bot tokeni kiritilmagan (Telegram sozlamalari).";
+  if (!(config.backupChatId || '').trim()) return 'Shaxsiy Chat ID kiritilmagan (Kunlik zaxira bo‘limi).';
+  return null;
+}
+
 /**
- * Rahbarga haftalik nasiya hisoboti (bitta PDF: umumiy jadval + har bir mijoz hisobi).
- * Zaxira bilan bir xil shaxsiy chatga yuboriladi. `cutoff` berilmasa — oxirgi yakshanba kesimi.
+ * Rahbarga haftalik nasiya hisoboti: avval qisqa umumiy xabar, keyin har bir mijoz alohida PDF
+ * (fayl nomida ismi). Zaxira bilan bir xil shaxsiy chatga. `cutoff` berilsa — jadval bo'yicha (yakshanba):
+ * to'xtab qolsa, qayta urinishda oldin yuborilgan mijozlar takrorlanmaydi.
+ * `cutoff` berilmasa — qo'lda: oxirgi 7 kun bugungacha.
  */
-export async function sendOwnerWeeklyNow(now = new Date(), cutoff?: number): Promise<{ success: boolean; error?: string; customers?: number }> {
+export async function sendOwnerWeeklyNow(now = new Date(), cutoff?: number): Promise<{ success: boolean; error?: string; customers?: number; sent?: number }> {
   if (weeklyRunning) return { success: false, error: 'Haftalik hisobot hozir yuborilmoqda, biroz kuting.' };
+  const notReady = ownerWeeklyReady();
+  if (notReady) return { success: false, error: notReady };
   const config = dataStore.getTelegramConfig();
   const token = (config.botToken || customerBotToken() || '').trim();
   const chatId = (config.backupChatId || '').trim();
-  if (!token) return { success: false, error: "Telegram bot tokeni kiritilmagan (Telegram sozlamalari)." };
-  if (!chatId) return { success: false, error: 'Shaxsiy Chat ID kiritilmagan (Kunlik zaxira bo‘limi).' };
-  const { hour, minute } = weeklySchedule();
-  const kesim = cutoff ?? lastSunday(now.getTime(), hour, minute);
+  const scheduled = cutoff !== undefined;
+  const progress = scheduled && config.ownerWeeklyProgress?.cutoff === cutoff ? config.ownerWeeklyProgress.sent : [];
+  const sent = new Set(progress);
   weeklyRunning = true;
   try {
     const db = dataStore.getState();
-    // Qo'lda yuborilganda davr bugungacha (oxirgi 7 kun) bo'ladi.
-    const report = ownerWeeklyPdf(db.debts, db.movements, db.storeInfo, cutoff ?? now.getTime());
-    await sendDocument(token, chatId, report.fileName, report.data, report.caption, 'application/pdf');
-    if (cutoff !== undefined || kesim > (config.lastOwnerWeeklyCutoff ?? 0)) {
-      dataStore.setTelegramConfig({ lastOwnerWeeklyCutoff: Math.max(kesim, config.lastOwnerWeeklyCutoff ?? 0), lastOwnerWeeklyError: '' });
+    const { summary, files } = ownerWeeklyFiles(db.debts, db.movements, db.storeInfo, cutoff ?? now.getTime());
+    if (!sent.has('summary')) {
+      await telegramCall(token, 'sendMessage', () => JSON.stringify({ chat_id: chatId, text: summary }));
+      sent.add('summary');
+      if (scheduled) dataStore.setTelegramConfig({ ownerWeeklyProgress: { cutoff: cutoff!, sent: [...sent] } });
     }
-    return { success: true, customers: report.customers };
+    for (const file of files) {
+      if (sent.has(file.key)) continue;
+      const data = file.render();
+      await telegramCall(token, 'sendDocument', () => {
+        const form = new FormData();
+        form.append('chat_id', chatId);
+        form.append('caption', file.caption.slice(0, 1000));
+        form.append('document', new Blob([new Uint8Array(data)], { type: 'application/pdf' }), file.fileName);
+        return form;
+      });
+      sent.add(file.key);
+      if (scheduled) dataStore.setTelegramConfig({ ownerWeeklyProgress: { cutoff: cutoff!, sent: [...sent] } });
+      // Bitta chatga sekundiga 1 tadan ko'p xabar yuborilmaydi (Telegram cheklovi).
+      await sleep(1100);
+    }
+    if (scheduled) {
+      dataStore.setTelegramConfig({ lastOwnerWeeklyCutoff: Math.max(cutoff!, config.lastOwnerWeeklyCutoff ?? 0), lastOwnerWeeklyError: '', ownerWeeklyProgress: undefined });
+    } else {
+      dataStore.setTelegramConfig({ lastOwnerWeeklyError: '' });
+    }
+    return { success: true, customers: files.length, sent: files.length };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     dataStore.setTelegramConfig({ lastOwnerWeeklyError: `${now.toISOString()}: ${message}` });
@@ -119,6 +170,12 @@ export async function sendOwnerWeeklyNow(now = new Date(), cutoff?: number): Pro
   } finally {
     weeklyRunning = false;
   }
+}
+
+/** Qo'lda yuborishda nechta mijoz fayli ketishi (oxirgi 7 kun). */
+export function ownerWeeklyCount(now = new Date()): number {
+  const db = dataStore.getState();
+  return ownerWeeklyFiles(db.debts, db.movements, db.storeInfo, now.getTime()).files.length;
 }
 
 /** Yakshanba kesimi keldi va bu hafta hali yuborilmagan bo'lsa — kesim vaqti, aks holda null. */

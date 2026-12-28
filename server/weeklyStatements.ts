@@ -45,70 +45,64 @@ export function customerWeeklyPdf(
   return { data: pdfBuffer(doc!), caption, fileName: `Hisob_${safe}_${from}.pdf` };
 }
 
+const safeName = (name: string) => name.replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'mijoz';
+
+export interface OwnerWeeklyFile {
+  /** Qayta urinishda takror yubormaslik uchun barqaror kalit. */
+  key: string;
+  name: string;
+  fileName: string;
+  caption: string;
+  /** PDF faqat yuborish paytida yasaladi (xotira tejaladi). */
+  render: () => Buffer;
+}
+
 /**
- * Rahbarga: barcha nasiya mijozlari bitta PDF da. 1-sahifa — umumiy jadval (haftalik xarid, to'lov, qarz),
- * keyin har bir mijozning hisobi alohida sahifada (qarzi kattasi birinchi).
+ * Rahbarga: har bir nasiya mijozining hisobi alohida PDF (fayl nomida mijoz ismi) va bitta qisqa
+ * umumiy xabar. Qarzi kattasi birinchi. Haftada harakat qilmagan va qarzi yo'q mijoz kirmaydi.
  */
-export function ownerWeeklyPdf(
+export function ownerWeeklyFiles(
   debts: DebtRecord[], movements: StockMovement[], store: StoreSettings, cutoff: number
-): { data: Buffer; caption: string; fileName: string; customers: number } {
+): { summary: string; files: OwnerWeeklyFile[] } {
   const { from, to } = weekRange(cutoff);
   const statements = debtCustomerGroups(debts)
-    .map((g) => buildCustomerStatement(debts, movements, g.name, g.phone, g.currency, from, to))
-    .filter(statementMatters)
-    .sort((a, b) => (b.currency === 'UZS' ? 1 : 0) - (a.currency === 'UZS' ? 1 : 0) || b.currentDebt - a.currentDebt);
-
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  doc.setFillColor(24, 24, 27);
-  doc.rect(14, 12, 182, 18, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text(sanitizeText(`${store.name.toUpperCase()} — HAFTALIK NASIYA HISOBOTI`), 20, 23);
-  doc.setTextColor(30, 41, 59);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Davr: ${displayDay(from)} - ${displayDay(to)}   ·   Mijozlar: ${statements.length} ta`, 14, 38);
+    .map((g) => ({ key: g.key, s: buildCustomerStatement(debts, movements, g.name, g.phone, g.currency, from, to) }))
+    .filter(({ s }) => statementMatters(s))
+    .sort((a, b) => (b.s.currency === 'UZS' ? 1 : 0) - (a.s.currency === 'UZS' ? 1 : 0) || b.s.currentDebt - a.s.currentDebt);
 
   const totals = new Map<Currency, { buy: number; pay: number; debt: number }>();
-  const body = statements.map((s) => {
+  const files = statements.map(({ key, s }) => {
     const lines = statementLines(s);
     const buy = lines.filter((l) => l.kind === 'sale' || l.kind === 'note').reduce((t, l) => t + (l.debt || 0), 0);
     const pay = lines.filter((l) => l.kind === 'pay' || l.kind === 'ret').reduce((t, l) => t + (l.pay || 0), 0);
-    const opening = statementOpening(s) ?? 0;
     const t = totals.get(s.currency) || { buy: 0, pay: 0, debt: 0 };
     t.buy += buy; t.pay += pay; t.debt += s.currentDebt;
     totals.set(s.currency, t);
-    const som = (v: number) => (v ? formatSom(v, s.currency) : '-');
-    return [
-      sanitizeText(`${s.name}${s.phone && s.phone.replace(/\D/g, '').length > 3 ? `\n${s.phone}` : ''}`),
-      opening > 0 ? formatSom(opening, s.currency) : opening < 0 ? `haqqi ${formatSom(-opening, s.currency)}` : '-',
-      som(buy), som(pay),
-      s.currentDebt > 0 ? formatSom(s.currentDebt, s.currency) : s.credit > 0 ? `haqqi ${formatSom(s.credit, s.currency)}` : "yo'q"
-    ];
+    const phone = s.phone && s.phone.replace(/\D/g, '').length > 3 ? s.phone : '';
+    const caption = [
+      `${s.name}${phone ? ` · ${phone}` : ''}`,
+      `${displayDay(from)} - ${displayDay(to)}`,
+      ...(buy ? [`Haftada oldi: ${formatSom(buy, s.currency)}`] : []),
+      ...(pay ? [`Haftada to'ladi: ${formatSom(pay, s.currency)}`] : []),
+      s.currentDebt > 0 ? `Hozirgi qarzi: ${formatSom(s.currentDebt, s.currency)}`
+        : s.credit > 0 ? `Haqqi bor: ${formatSom(s.credit, s.currency)}` : "Qarzi yo'q"
+    ].join('\n');
+    return {
+      key, name: s.name, caption,
+      fileName: `${safeName(s.name)}${s.currency === 'USD' ? '_USD' : ''}_${from}.pdf`,
+      render: () => pdfBuffer(createCustomerStatementPdf(s, store))
+    };
   });
-  autoTable(doc, {
-    startY: 43,
-    head: [['Mijoz', 'Avvalgi qarz', 'Haftada oldi', "Haftada to'ladi", 'Hozirgi qarzi']],
-    body: body.length ? body : [[{ content: "Bu haftada nasiya harakati yo'q va qarzdor mijoz yo'q", colSpan: 5, styles: { halign: 'center' } }]],
-    foot: [...totals].map(([currency, t]) => [
-      currency === 'USD' ? 'Jami (dollar)' : 'Jami', '', formatSom(t.buy, currency), formatSom(t.pay, currency), formatSom(t.debt, currency)
-    ]),
-    showFoot: 'lastPage',
-    margin: { left: 14, right: 14 },
-    styles: { font: 'helvetica', fontSize: 9, cellPadding: 2, valign: 'top', textColor: [17, 17, 17], lineColor: [156, 163, 175], lineWidth: 0.2 },
-    headStyles: { fillColor: [243, 244, 246], textColor: [17, 17, 17], fontStyle: 'bold', halign: 'center' },
-    footStyles: { fillColor: [243, 244, 246], textColor: [17, 17, 17], fontStyle: 'bold', halign: 'right' },
-    columnStyles: { 0: { cellWidth: 62 }, 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right', textColor: [4, 120, 87] }, 4: { halign: 'right', fontStyle: 'bold', textColor: [185, 28, 28] } }
-  });
-  for (const s of statements) createCustomerStatementPdf(s, store, doc);
 
   const uzs = totals.get('UZS');
-  const caption = [
-    `MOBILE PARTS — haftalik nasiya hisoboti (${displayDay(from)} - ${displayDay(to)})`,
-    `Mijozlar: ${statements.length} ta`,
+  const usd = totals.get('USD');
+  const summary = [
+    `MOBILE PARTS — haftalik nasiya hisoboti`,
+    `${displayDay(from)} - ${displayDay(to)}`,
+    `Mijozlar: ${files.length} ta (har biri alohida PDF)`,
     ...(uzs ? [`Haftada nasiyaga: ${formatSom(uzs.buy, 'UZS')}`, `Haftada to'landi: ${formatSom(uzs.pay, 'UZS')}`, `Jami qarz: ${formatSom(uzs.debt, 'UZS')}`] : []),
-    "1-sahifa — umumiy jadval, keyin har bir mijozning hisobi. Bu faylni mijozlarga yubormang."
+    ...(usd ? [`Dollar: jami qarz ${formatSom(usd.debt, 'USD')}`] : []),
+    files.length ? "Fayllar qarzi kattasidan boshlab keladi. Bu fayllarni boshqalarga yubormang." : "Bu haftada nasiya harakati yo'q va qarzdor mijoz yo'q."
   ].join('\n');
-  return { data: pdfBuffer(doc), caption, fileName: `Haftalik_nasiya_${from}_${to}.pdf`, customers: statements.length };
+  return { summary, files };
 }

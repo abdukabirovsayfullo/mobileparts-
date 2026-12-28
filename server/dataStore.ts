@@ -59,6 +59,8 @@ export interface TelegramConfig {
   /** Rahbarga oxirgi yuborilgan haftalik nasiya hisobotining yakshanba kesimi (ms). */
   lastOwnerWeeklyCutoff?: number;
   lastOwnerWeeklyError?: string;
+  /** Yakshanba hisoboti yuborilayotganda qaysi mijozlar fayli ketgani (qayta urinishda takrorlanmasin). */
+  ownerWeeklyProgress?: { cutoff: number; sent: string[] };
 }
 
 /** Kanal reklamasi sozlamalari va avtomatik post jadvali. */
@@ -1682,7 +1684,8 @@ class DataStore {
         lastBackupAt: server.lastBackupAt,
         lastBackupError: server.lastBackupError,
         lastOwnerWeeklyCutoff: server.lastOwnerWeeklyCutoff,
-        lastOwnerWeeklyError: server.lastOwnerWeeklyError
+        lastOwnerWeeklyError: server.lastOwnerWeeklyError,
+        ownerWeeklyProgress: server.ownerWeeklyProgress
       };
     }
 

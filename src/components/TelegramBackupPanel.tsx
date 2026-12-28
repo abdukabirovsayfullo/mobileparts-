@@ -32,7 +32,7 @@ export function TelegramBackupPanel() {
       if (body.success && kind === 'weekly') body = await fetch('/api/v1/backup/telegram/weekly', { method: 'POST' }).then(r => r.json());
       if (body.data) apply(body.data);
       setMessage(body.success
-        ? (kind === 'save' ? 'Saqlandi.' : kind === 'weekly' ? `Haftalik nasiya hisoboti yuborildi (${body.customers ?? 0} ta mijoz).` : `Zaxira Telegramga yuborildi (${Math.round((body.size || 0) / 1024)} KB).`)
+        ? (kind === 'save' ? 'Saqlandi.' : kind === 'weekly' ? `Yuborish boshlandi: ${body.customers ?? 0} ta mijoz, har biri alohida PDF. Taxminan ${Math.max(1, Math.ceil((body.customers ?? 0) * 2 / 60))} daqiqada keladi.` : `Zaxira Telegramga yuborildi (${Math.round((body.size || 0) / 1024)} KB).`)
         : body.error || 'Xato.');
     } catch {
       setMessage("Server bilan aloqa yo'q.");
@@ -66,8 +66,8 @@ export function TelegramBackupPanel() {
       <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
         <div className="font-black text-emerald-900 text-sm">Haftalik nasiya hisoboti — PDF</div>
         <p className="text-xs text-emerald-900">
-          Har yakshanba {String(status?.weekly?.hour ?? 14).padStart(2, '0')}:{String(status?.weekly?.minute ?? 50).padStart(2, '0')} da (Toshkent) shu Chat ID ga bitta PDF keladi:
-          1-sahifada barcha qarzdor mijozlar jadvali (haftada nima oldi, qancha to'ladi, hozirgi qarzi), keyin har bir mijozning hisobi.
+          Har yakshanba {String(status?.weekly?.hour ?? 14).padStart(2, '0')}:{String(status?.weekly?.minute ?? 50).padStart(2, '0')} da (Toshkent) shu Chat ID ga avval qisqa umumiy xabar,
+          keyin har bir mijozning hisobi alohida PDF bo'lib keladi (fayl nomida mijoz ismi): haftada nima oldi, qancha to'ladi, hozirgi qarzi.
           Botga ulangan mijozlarning har biriga ham shu vaqtda o'z hisobi PDF bo'lib boradi. Vaqtni "Telegram — mijozlar nasiya hisobi" bo'limida o'zgartirasiz.
         </p>
         <button type="button" disabled={!!busy || !chatId} onClick={() => call('weekly')} className="h-10 rounded-xl bg-emerald-600 px-4 text-sm font-black text-white disabled:opacity-40">{busy === 'weekly' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Haftalik hisobotni hozir yuborish'}</button>
